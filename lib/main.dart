@@ -254,6 +254,22 @@ class ServerStatus {
   final DateTime checkedAt;
   const ServerStatus({required this.online, required this.playersOnline, required this.maxPlayers, required this.version, required this.motd, required this.players, required this.checkedAt});
 
+  factory ServerStatus.fromControlJson(Map<String, dynamic> json) {
+    final rawNames = json['player_names'];
+    final names = rawNames is List
+        ? rawNames.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : <String>[];
+    return ServerStatus(
+      online: json['is_online'] == true,
+      playersOnline: (json['online_players'] as num?)?.toInt() ?? 0,
+      maxPlayers: (json['max_players'] as num?)?.toInt() ?? 0,
+      version: json['minecraft_version']?.toString() ?? 'نامشخص',
+      motd: json['motd']?.toString() ?? '',
+      players: names,
+      checkedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ?? DateTime.now(),
+    );
+  }
+
   factory ServerStatus.fromJson(Map<String, dynamic> json) {
     final p = json['players'] is Map ? json['players'] as Map : const {};
     final m = json['motd'] is Map ? json['motd'] as Map : const {};
@@ -292,11 +308,12 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
 
   Future<void> refresh() async {
     try {
-      final uri = Uri.parse('https://api.mcsrvstat.us/3/nexuscraft.tgmc.ir');
-      final response = await http.get(uri, headers: {'User-Agent': 'NexusCraftController/0.1 contact: support@nexuscraft.tgmc.ir'}).timeout(const Duration(seconds: 15));
+      final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=status');
+      final response = await http.get(uri, headers: {'apikey': supabaseAnonKey}).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-      final result = ServerStatus.fromJson(decoded);
+      if (decoded['ok'] != true || decoded['server'] is! Map) throw Exception('Invalid backend response');
+      final result = ServerStatus.fromControlJson(Map<String, dynamic>.from(decoded['server'] as Map));
       if (!mounted) return;
       setState(() { status = result; loading = false; error = null; });
     } catch (_) {
