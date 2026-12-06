@@ -50,7 +50,7 @@ grant all on private.nexus_user_roles to service_role;
 create table if not exists private.nexus_control_commands (
   id uuid primary key default gen_random_uuid(),
   server_id text not null,
-  command_type text not null check (command_type in ('kick','ban','pardon','mute','unmute')),
+  command_type text not null check (command_type in ('kick','ban','pardon','mute','unmute','broadcast')),
   player_name text not null check (player_name ~ '^[A-Za-z0-9_]{3,16}$'),
   reason text not null default '' check (char_length(reason) <= 200),
   duration_seconds integer check (duration_seconds is null or duration_seconds between 60 and 604800),
@@ -138,7 +138,7 @@ begin
   if actor_role not in ('staff','admin','owner') then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
-  if p_command_type in ('ban','pardon') and actor_role not in ('admin','owner') then
+  if p_command_type in ('ban','pardon','broadcast') and actor_role not in ('admin','owner') then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
   insert into private.nexus_control_commands
