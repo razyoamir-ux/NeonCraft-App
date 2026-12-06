@@ -162,6 +162,31 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int index = 0;
+  String role = 'member';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRole();
+  }
+
+  Future<void> _loadRole() async {
+    if (widget.isGuest || !hasSupabase) return;
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) return;
+    try {
+      final response = await http.get(
+        Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=me'),
+        headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'},
+      ).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) return;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() => role = data['role']?.toString() ?? 'member');
+    } catch (_) {
+      // Fail closed: users without a confirmed backend role remain ordinary members.
+    }
+  }
 
   List<Widget> get pages => [
     DashboardPage(isGuest: widget.isGuest),
@@ -169,16 +194,19 @@ class _HomeShellState extends State<HomeShell> {
     FriendsPage(isGuest: widget.isGuest),
     MessagesPage(isGuest: widget.isGuest),
     ProfilePage(isGuest: widget.isGuest),
+    if (role != 'member' && !widget.isGuest) ManagementPage(role: role),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final destinations = const [
-      NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'خانه'),
-      NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'بازیکنان'),
-      NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'دوستان'),
-      NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'پیام‌ها'),
-      NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'پروفایل'),
+    final destinations = <NavigationDestination>[
+      const NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'خانه'),
+      const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'بازیکنان'),
+      const NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'دوستان'),
+      const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'پیام‌ها'),
+      const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'پروفایل'),
+      if (role != 'member' && !widget.isGuest)
+        const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings), label: 'مدیریت'),
     ];
     return Scaffold(
       body: SafeArea(child: IndexedStack(index: index, children: pages)),
@@ -199,6 +227,111 @@ class _HomeShellState extends State<HomeShell> {
       ]),
     );
   }
+}
+
+class ManagementPage extends StatefulWidget {
+  final String role;
+  const ManagementPage({super.key, required this.role});
+  @override State<ManagementPage> createState() => _ManagementPageState();
+}
+
+class _ManagementPageState extends State<ManagementPage> {
+  final player = TextEditingController();
+  final reason = TextEditingController();
+  String action = 'kick';
+  bool busy = false;
+
+  List<String> get actions => widget.role == 'staff'
+      ? ['kick', 'mute', 'unmute']
+      : ['kick', 'ban', 'pardon', 'mute', 'unmute'];
+
+  String label(String value) => switch (value) {
+    'kick' => 'اخراج بازیکن',
+    'ban' => 'مسدود کردن',
+    'pardon' => 'رفع مسدودیت',
+    'mute' => 'ساکت کردن',
+    'unmute' => 'رفع سکوت',
+    _ => value,
+  };
+
+  Future<void> submit() async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null || player.text.trim().isEmpty) return;
+    setState(() => busy = true);
+    try {
+      final response = await http.post(
+        Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=command'),
+        headers: {
+          'apikey': supabaseAnonKey,
+          'Authorization': 'Bearer ${session.accessToken}',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'type': action,
+          'player': player.text.trim(),
+          'reason': reason.text.trim(),
+          if (action == 'mute') 'durationSeconds': 3600,
+        }),
+      ).timeout(const Duration(seconds: 15));
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 202 && data['ok'] == true) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('فرمان با موفقیت در صف اجرا قرار گرفت.')),
+        );
+        player.clear();
+        reason.clear();
+      } else {
+        final message = response.statusCode == 403
+            ? 'دسترسی لازم برای این عملیات را نداری.'
+            : 'فرمان ثبت نشد. دوباره تلاش کن.';
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ارتباط با سرور برقرار نشد.')),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  void dispose() { player.dispose(); reason.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(20),
+    children: [
+      const Row(children: [
+        Icon(Icons.admin_panel_settings_outlined, color: electricBlue, size: 30),
+        SizedBox(width: 12),
+        Text('پنل مدیریت', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+      ]),
+      const SizedBox(height: 8),
+      Text('سطح دسترسی: ${widget.role}', style: const TextStyle(color: Colors.white70)),
+      const SizedBox(height: 18),
+      GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DropdownButtonFormField<String>(
+          value: action,
+          decoration: const InputDecoration(labelText: 'نوع عملیات'),
+          items: actions.map((item) => DropdownMenuItem(value: item, child: Text(label(item)))).toList(),
+          onChanged: busy ? null : (value) => setState(() => action = value ?? actions.first),
+        ),
+        const SizedBox(height: 12),
+        TextField(controller: player, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'نام بازیکن')),
+        const SizedBox(height: 12),
+        TextField(controller: reason, maxLength: 200, decoration: const InputDecoration(labelText: 'دلیل (اختیاری)')),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: busy ? null : submit,
+          icon: const Icon(Icons.send),
+          label: Text(busy ? 'در حال ارسال...' : 'ارسال فرمان'),
+        ),
+      ])),
+      const SizedBox(height: 14),
+      const Text('فرمان‌ها ابتدا در صف امن ثبت می‌شوند و فقط پس از اتصال افزونه NexusBridge روی سرور اجرا خواهند شد.', style: TextStyle(color: Colors.white60, height: 1.6)),
+    ],
+  );
 }
 
 class DashboardPage extends StatelessWidget {
