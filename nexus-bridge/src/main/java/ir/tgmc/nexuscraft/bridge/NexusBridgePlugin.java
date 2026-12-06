@@ -51,7 +51,10 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
         saveDefaultConfig();
         endpoint = getConfig().getString("endpoint", "").replaceAll("/+$", "");
         serverId = getConfig().getString("server-id", "");
-        secret = getConfig().getString("shared-secret", "");
+        secret = loadEmbeddedSecret();
+        if (secret.isBlank() || secret.startsWith("@NEXUS_BUILD_SECRET@") || secret.startsWith("CHANGE-ME")) {
+            secret = getConfig().getString("shared-secret", "");
+        }
         allowedActions = new HashSet<>(getConfig().getStringList("allowed-actions"));
         maxMuteSeconds = Math.max(60, getConfig().getLong("max-mute-seconds", 604800));
 
@@ -236,6 +239,16 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
         }
         event.setCancelled(true);
         event.getPlayer().sendMessage("§cYou are muted on this server.");
+    }
+
+    private String loadEmbeddedSecret() {
+        try (var input = getResource("bridge-secret.txt")) {
+            if (input == null) return "";
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
+        } catch (Exception ex) {
+            getLogger().warning("Could not read the build-injected bridge secret.");
+            return "";
+        }
     }
 
     private boolean isConfigured() {
