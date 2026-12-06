@@ -158,6 +158,19 @@ Deno.serve(async (req: Request) => {
           return json({ ok: true });
         }
 
+        await db.rpc("nexus_expire_commands");
+        if (action === "complete") {
+          const commandId = cleanText(value.commandId, 36);
+          const success = value.success === true;
+          if (!/^[0-9a-f-]{36}$/i.test(commandId)) return fail(400, "invalid_command_id");
+          const { data, error } = await db.rpc("nexus_complete_command", {
+            p_command_id: commandId,
+            p_success: success,
+          });
+          if (error) return fail(503, "command_completion_failed");
+          return json({ ok: true, updated: data === true });
+        }
+
         const { data, error } = await db.rpc("nexus_claim_commands", { p_server_id: SERVER_ID });
         if (error) return fail(503, "command_queue_unavailable");
         const commands = (data ?? []).map((row: Record<string, unknown>) => ({
