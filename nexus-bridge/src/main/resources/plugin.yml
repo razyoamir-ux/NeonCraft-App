@@ -1,0 +1,10 @@
+name: NexusBridge
+version: 0.1.0
+main: ir.tgmc.nexuscraft.bridge.NexusBridgePlugin
+api-version: '26.2'
+description: Secure bridge between Nexus Craft Controller and a Paper server.
+author: NexusCraft
+permissions:
+  nexusbridge.admin:
+    description: View and manage Nexus Bridge locally.
+    default: op
