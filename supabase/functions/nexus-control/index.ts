@@ -116,7 +116,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST") {
       const { raw, value } = await readJson(req);
 
-      if (action === "heartbeat" || action === "events" || action === "poll") {
+      if (action === "heartbeat" || action === "events" || action === "poll" || action === "complete") {
         if (!await verifyBridge(req, raw, value)) return fail(401, "bridge_signature_invalid");
 
         if (action === "heartbeat") {
