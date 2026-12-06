@@ -193,6 +193,7 @@ class _HomeShellState extends State<HomeShell> {
     const PlayersPage(),
     FriendsPage(isGuest: widget.isGuest),
     MessagesPage(isGuest: widget.isGuest),
+    TasksPage(isGuest: widget.isGuest),
     ProfilePage(isGuest: widget.isGuest),
     if (role != 'member' && !widget.isGuest) ManagementPage(role: role),
   ];
@@ -204,6 +205,7 @@ class _HomeShellState extends State<HomeShell> {
       const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'بازیکنان'),
       const NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'دوستان'),
       const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'پیام‌ها'),
+      const NavigationDestination(icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist), label: 'تسک‌ها'),
       const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'پروفایل'),
       if (role != 'member' && !widget.isGuest)
         const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings), label: 'مدیریت'),
@@ -243,7 +245,7 @@ class _ManagementPageState extends State<ManagementPage> {
 
   List<String> get actions => widget.role == 'staff'
       ? ['kick', 'mute', 'unmute']
-      : ['kick', 'ban', 'pardon', 'mute', 'unmute'];
+      : ['kick', 'ban', 'pardon', 'mute', 'unmute', 'broadcast'];
 
   String label(String value) => switch (value) {
     'kick' => 'اخراج بازیکن',
@@ -251,6 +253,7 @@ class _ManagementPageState extends State<ManagementPage> {
     'pardon' => 'رفع مسدودیت',
     'mute' => 'ساکت کردن',
     'unmute' => 'رفع سکوت',
+    'broadcast' => 'ارسال پیام در چت سرور',
     _ => value,
   };
 
@@ -268,8 +271,9 @@ class _ManagementPageState extends State<ManagementPage> {
         },
         body: jsonEncode({
           'type': action,
-          'player': player.text.trim(),
-          'reason': reason.text.trim(),
+          'player': action == 'broadcast' ? 'Server' : player.text.trim(),
+          'reason': action == 'broadcast' ? reason.text.trim() : reason.text.trim(),
+          if (action == 'broadcast') 'message': reason.text.trim(),
           if (action == 'mute') 'durationSeconds': 3600,
         }),
       ).timeout(const Duration(seconds: 15));
@@ -318,9 +322,12 @@ class _ManagementPageState extends State<ManagementPage> {
           onChanged: busy ? null : (value) => setState(() => action = value ?? actions.first),
         ),
         const SizedBox(height: 12),
-        TextField(controller: player, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'نام بازیکن')),
-        const SizedBox(height: 12),
-        TextField(controller: reason, maxLength: 200, decoration: const InputDecoration(labelText: 'دلیل (اختیاری)')),
+        if (action != 'broadcast') ...[
+          TextField(controller: player, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'نام بازیکن')),
+          const SizedBox(height: 12),
+        ],
+        TextField(controller: reason, maxLength: 200, maxLines: action == 'broadcast' ? 3 : 1,
+          decoration: InputDecoration(labelText: action == 'broadcast' ? 'متن پیام عمومی' : 'دلیل (اختیاری)')),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: busy ? null : submit,
@@ -508,44 +515,260 @@ class FriendsPage extends StatelessWidget {
   Widget build(BuildContext context) => SectionPage(
     icon: Icons.people_outline,
     title: 'دوستان',
-    subtitle: isGuest ? 'در حالت مهمان فقط توضیحات این بخش قابل مشاهده است.' : 'درخواست‌ها و فهرست دوستان در مرحله بعد به Supabase متصل می‌شوند.',
-    child: InfoCard(icon: Icons.person_add_alt_1, title: 'سیستم دوستان', body: isGuest ? 'برای ارسال یا دریافت درخواست دوستی باید وارد حساب کاربری شوی.' : 'امکان جستجو و درخواست دوستی پس از تکمیل اتصال فعال می‌شود.'),
+    subtitle: isGuest ? 'در حالت مهمان فقط بخش عمومی در دسترس است.' : 'دوستان متصل‌شده به Nexus Craft در این بخش نمایش داده می‌شوند.',
+    child: InfoCard(icon: Icons.people_outline, title: 'فهرست دوستان', body: 'برای پیام‌دادن، فعلاً نام ماینکرفتِ حسابی را وارد کن که به Nexus Craft متصل شده باشد.'),
   );
 }
 
-class MessagesPage extends StatelessWidget {
+class MessagesPage extends StatefulWidget {
   final bool isGuest;
   const MessagesPage({super.key, required this.isGuest});
-  @override
-  Widget build(BuildContext context) => SectionPage(
-    icon: Icons.chat_bubble_outline,
-    title: 'پیام‌های خصوصی',
-    subtitle: isGuest ? 'مهمان اجازه مشاهده گفتگوها یا محتوای پیام‌ها را ندارد.' : 'گفتگوهای خصوصی حساب شما در این بخش قرار می‌گیرند.',
-    child: InfoCard(icon: Icons.lock_outline, title: 'بخش خصوصی', body: isGuest ? 'برای حفظ حریم خصوصی، محتوای پیام‌ها برای مهمان نمایش داده نمی‌شود.' : 'اتصال پیام‌رسان به دیتابیس در مرحله توسعه قرار دارد.'),
-  );
+  @override State<MessagesPage> createState() => _MessagesPageState();
 }
 
-class ProfilePage extends StatelessWidget {
-  final bool isGuest;
-  const ProfilePage({super.key, required this.isGuest});
+class _MessagesPageState extends State<MessagesPage> {
+  final recipient = TextEditingController();
+  final body = TextEditingController();
+  List<Map<String, dynamic>> messages = [];
+  bool loading = false, sending = false;
+  String? error;
+
+  Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('ورود لازم است');
+    final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final response = get
+        ? await http.get(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'})
+        : await http.post(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {}));
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(result['error']?.toString() ?? 'خطا در ارتباط');
+    }
+    return result;
+  }
+
+  Future<void> refresh() async {
+    if (widget.isGuest) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final result = await request('messages', get: true);
+      messages = (result['messages'] as List? ?? []).cast<Map<String, dynamic>>();
+    } catch (e) { error = e.toString().replaceFirst('Exception: ', ''); }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> send() async {
+    if (recipient.text.trim().isEmpty || body.text.trim().isEmpty) return;
+    setState(() => sending = true);
+    try {
+      await request('messages', data: {'recipientName': recipient.text.trim(), 'body': body.text.trim()});
+      body.clear();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پیام ارسال شد.')));
+      await refresh();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+    if (mounted) setState(() => sending = false);
+  }
+
+  @override
+  void initState() { super.initState(); refresh(); }
+  @override
+  void dispose() { recipient.dispose(); body.dispose(); super.dispose(); }
+
   @override
   Widget build(BuildContext context) {
-    final userEmail = isGuest ? 'کاربر مهمان' : (Supabase.instance.client.auth.currentUser?.email ?? 'کاربر');
-    return SectionPage(
-      icon: Icons.person_outline,
-      title: 'پروفایل',
-      subtitle: 'اطلاعات حساب و تنظیمات برنامه',
-      child: Column(children: [
-        InfoCard(icon: Icons.account_circle_outlined, title: userEmail, body: isGuest ? 'بدون حساب کاربری' : 'حساب متصل‌شده به Nexus Craft'),
-        const SizedBox(height: 12),
-        const InfoCard(icon: Icons.settings_outlined, title: 'تنظیمات', body: 'تنظیمات اعلان‌ها و ظاهر در نسخه‌های بعدی تکمیل می‌شوند.'),
-        const SizedBox(height: 12),
-        if (isGuest)
-          OutlinedButton.icon(onPressed: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AuthPage()), (route) => false), icon: const Icon(Icons.login), label: const Text('ورود یا ساخت حساب'))
-        else
-          OutlinedButton.icon(onPressed: () async => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout), label: const Text('خروج از حساب')),
+    if (widget.isGuest) return const SectionPage(icon: Icons.chat, title: 'پیام‌ها', subtitle: 'مهمان اجازه مشاهده گفتگوها را ندارد.', child: InfoCard(icon: Icons.lock, title: 'بخش خصوصی', body: 'برای استفاده از پیام‌ها وارد حساب شو.'));
+    final myId = Supabase.instance.client.auth.currentUser?.id;
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Row(children: [const Expanded(child: Text('پیام‌های خصوصی', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))), IconButton(onPressed: loading ? null : refresh, icon: const Icon(Icons.refresh))]),
+      const SizedBox(height: 12),
+      GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('ارسال پیام به بازیکن متصل‌شده', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        TextField(controller: recipient, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'نام ماینکرفت گیرنده')),
+        const SizedBox(height: 10),
+        TextField(controller: body, maxLines: 3, maxLength: 1000, decoration: const InputDecoration(labelText: 'متن پیام')),
+        FilledButton.icon(onPressed: sending ? null : send, icon: const Icon(Icons.send), label: Text(sending ? 'در حال ارسال...' : 'ارسال پیام')),
+      ])),
+      const SizedBox(height: 16),
+      if (loading) const Center(child: CircularProgressIndicator()),
+      if (error != null) Text(error!, style: const TextStyle(color: Colors.redAccent)),
+      if (!loading && messages.isEmpty) const InfoCard(icon: Icons.inbox_outlined, title: 'صندوق پیام خالی است', body: 'وقتی پیامی دریافت یا ارسال کنی، اینجا نمایش داده می‌شود.'),
+      ...messages.map((m) {
+        final sent = m['sender_id'] == myId;
+        return Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(sent ? 'ارسالی' : 'دریافتی', style: TextStyle(color: sent ? const Color(0xFF8DBBFF) : Colors.greenAccent, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text(m['body']?.toString() ?? '', style: const TextStyle(height: 1.5)),
+          const SizedBox(height: 5),
+          Text(m['created_at']?.toString() ?? '', style: const TextStyle(color: Colors.white38, fontSize: 10)),
+        ])));
+      }),
+    ]);
+  }
+}
+
+class TasksPage extends StatefulWidget {
+  final bool isGuest;
+  const TasksPage({super.key, required this.isGuest});
+  @override State<TasksPage> createState() => _TasksPageState();
+}
+
+class _TasksPageState extends State<TasksPage> {
+  List<Map<String, dynamic>> tasks = [];
+  bool loading = false;
+  Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('ورود لازم است');
+    final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final response = get
+      ? await http.get(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'})
+      : await http.post(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {}));
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'خطا');
+    return result;
+  }
+  Future<void> refresh() async {
+    if (widget.isGuest) return;
+    setState(() => loading = true);
+    try {
+      final result = await request('tasks', get: true);
+      tasks = (result['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
+    } catch (_) {}
+    if (mounted) setState(() => loading = false);
+  }
+  Future<void> addTask() async {
+    final title = TextEditingController(), description = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('تسک جدید'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان تسک')),
+        const SizedBox(height: 8),
+        TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات')),
       ]),
-    );
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('لغو')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('ساخت تسک'))],
+    ));
+    if (ok == true && title.text.trim().isNotEmpty) {
+      try { await request('tasks', data: {'operation':'create','title':title.text.trim(),'description':description.text.trim()}); await refresh(); }
+      catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+    }
+    title.dispose(); description.dispose();
+  }
+  Future<void> toggle(Map<String,dynamic> task) async {
+    await request('tasks', data: {'operation':'toggle','id':task['id']});
+    await refresh();
+  }
+  Future<void> remove(Map<String,dynamic> task) async {
+    await request('tasks', data: {'operation':'delete','id':task['id']});
+    await refresh();
+  }
+  @override
+  void initState() { super.initState(); refresh(); }
+  @override
+  Widget build(BuildContext context) {
+    if (widget.isGuest) return const SectionPage(icon: Icons.checklist, title: 'تسک‌ها', subtitle: 'تسک‌ها برای حساب‌های واردشده هستند.', child: InfoCard(icon: Icons.lock, title: 'بخش خصوصی', body: 'برای ساخت و مدیریت تسک وارد حساب شو.'));
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Row(children: [const Expanded(child: Text('تسک‌های من', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))), IconButton(onPressed: refresh, icon: const Icon(Icons.refresh)), IconButton(onPressed: addTask, icon: const Icon(Icons.add_circle, color: electricBlue, size: 30))]),
+      const SizedBox(height: 12),
+      if (loading) const Center(child: CircularProgressIndicator()),
+      if (!loading && tasks.isEmpty) const InfoCard(icon: Icons.task_alt, title: 'هنوز تسکی نداری', body: 'با دکمه + اولین تسکت را بساز.'),
+      ...tasks.map((task) => Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassPanel(child: Row(children: [
+        Checkbox(value: task['is_done'] == true, onChanged: (_) async { try { await toggle(task); } catch (_) {} }),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(task['title']?.toString() ?? '', style: TextStyle(fontWeight: FontWeight.bold, decoration: task['is_done'] == true ? TextDecoration.lineThrough : null)),
+          if ((task['description']?.toString() ?? '').isNotEmpty) Text(task['description'].toString(), style: const TextStyle(color: Colors.white60)),
+        ])),
+        IconButton(onPressed: () async { try { await remove(task); } catch (_) {} }, icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
+      ])))),
+    ]);
+  }
+}
+
+class ProfilePage extends StatefulWidget {
+  final bool isGuest;
+  const ProfilePage({super.key, required this.isGuest});
+  @override State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  final displayName = TextEditingController();
+  bool notifications = true, loading = false, saving = false;
+  String? minecraftName, linkCode;
+  DateTime? codeExpires;
+
+  Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('ورود لازم است');
+    final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final response = get
+      ? await http.get(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'})
+      : await http.post(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {}));
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'خطا');
+    return result;
+  }
+  Future<void> refresh() async {
+    if (widget.isGuest) return;
+    setState(() => loading = true);
+    try {
+      final result = await request('profile', get: true);
+      final p = result['profile'] as Map<String, dynamic>? ?? {};
+      displayName.text = p['display_name']?.toString() ?? '';
+      minecraftName = p['minecraft_name']?.toString();
+      notifications = p['notifications_enabled'] != false;
+    } catch (_) {}
+    if (mounted) setState(() => loading = false);
+  }
+  Future<void> save() async {
+    setState(() => saving = true);
+    try {
+      await request('profile', data: {'displayName':displayName.text.trim(),'notificationsEnabled':notifications});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تنظیمات ذخیره شد.')));
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+    if (mounted) setState(() => saving = false);
+  }
+  Future<void> createLinkCode() async {
+    try {
+      final result = await request('link-code', data: {});
+      setState(() { linkCode = result['code']?.toString(); codeExpires = DateTime.now().add(const Duration(minutes: 5)); });
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+  }
+  @override
+  void initState() { super.initState(); refresh(); }
+  @override
+  void dispose() { displayName.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.isGuest) return SectionPage(icon: Icons.person_outline, title: 'پروفایل', subtitle: 'حالت مهمان', child: OutlinedButton.icon(onPressed: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AuthPage()), (route) => false), icon: const Icon(Icons.login), label: const Text('ورود یا ساخت حساب')));
+    final email = Supabase.instance.client.auth.currentUser?.email ?? 'کاربر';
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      const Text('پروفایل و تنظیمات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 12),
+      GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(email, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        TextField(controller: displayName, maxLength: 32, decoration: const InputDecoration(labelText: 'نام نمایشی')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: notifications, onChanged: (v) => setState(() => notifications = v), title: const Text('اعلان‌ها فعال باشند')),
+        FilledButton(onPressed: saving ? null : save, child: Text(saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات')),
+      ])),
+      const SizedBox(height: 14),
+      GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('اتصال حساب ماینکرفت', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        const SizedBox(height: 8),
+        Text(minecraftName == null || minecraftName!.isEmpty ? 'هنوز حساب بازی متصل نشده است.' : 'متصل‌شده: $minecraftName', style: const TextStyle(color: Colors.white70)),
+        const SizedBox(height: 10),
+        if (linkCode != null) ...[
+          SelectableText(linkCode!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, letterSpacing: 4, fontWeight: FontWeight.w900, color: Color(0xFF8DBBFF))),
+          const Text('داخل سرور اجرا کن: /nexus link CODE', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+          const Text('این کد فقط ۵ دقیقه اعتبار دارد و یک‌بار مصرف است.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+        ],
+        OutlinedButton.icon(onPressed: createLinkCode, icon: const Icon(Icons.link), label: const Text('ساخت کد اتصال')),
+      ])),
+      const SizedBox(height: 14),
+      OutlinedButton.icon(onPressed: () async => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout), label: const Text('خروج از حساب')),
+    ]);
   }
 }
 
