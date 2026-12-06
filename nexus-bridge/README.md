@@ -17,9 +17,9 @@ Target: Paper 26.2, Java 25. The Paper API is a compile-only dependency and Gson
 
 This plugin is not connected to the existing Supabase project yet. It expects a trusted HTTPS backend implementing these routes:
 
-- `POST /v1/server/heartbeat`
-- `POST /v1/server/events`
-- `POST /v1/server/commands/poll`
+- `POST /functions/v1/nexus-control?action=heartbeat`
+- `POST /functions/v1/nexus-control?action=events`
+- `POST /functions/v1/nexus-control?action=poll`
 
 All requests include `X-Nexus-Server` and `X-Nexus-Signature`. The signature is Base64(HMAC-SHA256(raw UTF-8 request body, shared-secret)). The command-poll response must include `X-Nexus-Signature` calculated the same way over the exact raw response body. The backend must authenticate the server, verify signatures in constant time, enforce per-user rank permissions from trusted database records (never user-editable metadata), consume commands once, and audit every action.
 
@@ -35,7 +35,7 @@ Do not expose Supabase service-role/secret keys in the plugin or Android app. Th
 
 ## Current limitations
 
-- The Supabase/Edge Function backend routes are not implemented in this repository yet; without them the plugin intentionally stays disconnected.
+- The Supabase Edge Function `nexus-control` and database schema are deployed. Configure the same random shared secret in the Supabase Edge Function secrets as `NEXUS_BRIDGE_SECRET` and in the server config before connecting.
 - Mute state is in-memory and resets on server restart.
 - The plugin has not been installed or tested on the live Nexuscraft server.
 - Player data should only be displayed in the app according to the server owner's privacy settings.
