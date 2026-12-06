@@ -1,7 +1,8 @@
 name: NexusBridge
-version: 0.2.0
+version: 0.3.0
 main: ir.tgmc.nexuscraft.bridge.NexusBridgePlugin
 api-version: '26.2'
+softdepend: [LuckPerms]
 description: Secure bridge between Nexus Craft Controller and a Paper server.
 author: NexusCraft
 commands:
