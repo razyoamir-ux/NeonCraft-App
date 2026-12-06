@@ -159,7 +159,15 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
                                 JsonObject command = element.getAsJsonObject();
                                 String commandId = string(command, "id");
                                 if (commandId.isBlank() || !processedCommandIds.add(commandId)) continue;
-                                Bukkit.getScheduler().runTask(this, () -> executeCommand(command));
+                                Bukkit.getScheduler().runTask(this, () -> {
+                                    boolean success = executeCommand(command);
+                                    JsonObject completion = new JsonObject();
+                                    completion.addProperty("serverId", serverId);
+                                    completion.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+                                    completion.addProperty("commandId", commandId);
+                                    completion.addProperty("success", success);
+                                    postSigned("complete", completion);
+                                });
                             }
                         }
                     } catch (Exception ex) {
@@ -169,33 +177,46 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
                 .exceptionally(ex -> { getLogger().warning("Command poll failed: " + ex.getClass().getSimpleName()); return null; });
     }
 
-    private void executeCommand(JsonObject cmd) {
+    private boolean executeCommand(JsonObject cmd) {
         String action = string(cmd, "type").toLowerCase(Locale.ROOT);
         String playerName = string(cmd, "player");
         String reason = string(cmd, "reason");
-        if (!allowedActions.contains(action) || playerName.isBlank() || playerName.length() > 16) return;
+        if (!allowedActions.contains(action) || playerName.isBlank() || playerName.length() > 16) return false;
         Player online = Bukkit.getPlayerExact(playerName);
         OfflinePlayer offline = Bukkit.getOfflinePlayer(playerName);
+        boolean success;
         switch (action) {
-            case "kick" -> { if (online != null) online.kickPlayer(reason.isBlank() ? "Removed by server staff." : reason); }
-            case "ban" -> Bukkit.getBanList(BanList.Type.NAME).addBan(playerName,
-                    reason.isBlank() ? "Banned by server staff." : reason, null, "NexusBridge");
-            case "pardon" -> Bukkit.getBanList(BanList.Type.NAME).pardon(playerName);
+            case "kick" -> {
+                if (online == null) return false;
+                online.kickPlayer(reason.isBlank() ? "Removed by server staff." : reason);
+                success = true;
+            }
+            case "ban" -> {
+                Bukkit.getBanList(BanList.Type.NAME).addBan(playerName,
+                        reason.isBlank() ? "Banned by server staff." : reason, null, "NexusBridge");
+                success = true;
+            }
+            case "pardon" -> {
+                Bukkit.getBanList(BanList.Type.NAME).pardon(playerName);
+                success = true;
+            }
             case "mute" -> {
-                if (online != null) {
-                    long seconds = Math.max(60, Math.min(maxMuteSeconds, number(cmd, "durationSeconds", 3600)));
-                    muted.add(online.getUniqueId());
-                    muteExpiry.put(online.getUniqueId(), System.currentTimeMillis() + seconds * 1000L);
-                }
+                if (online == null) return false;
+                long seconds = Math.max(60, Math.min(maxMuteSeconds, number(cmd, "durationSeconds", 3600)));
+                muted.add(online.getUniqueId());
+                muteExpiry.put(online.getUniqueId(), System.currentTimeMillis() + seconds * 1000L);
+                success = true;
             }
             case "unmute" -> {
                 UUID id = online != null ? online.getUniqueId() : offline.getUniqueId();
                 muted.remove(id);
                 muteExpiry.remove(id);
+                success = true;
             }
-            default -> { }
+            default -> { return false; }
         }
         getLogger().info("Executed authorized backend action: " + action + " for " + playerName);
+        return success;
     }
 
     @EventHandler
