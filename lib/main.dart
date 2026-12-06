@@ -93,7 +93,7 @@ class _AuthPageState extends State<AuthPage> {
     try {
       final auth = Supabase.instance.client.auth;
       if (register) {
-        final response = await auth.signUp(email: email.text.trim(), password: password.text);
+        final response = await auth.signUp(email: email.text.trim(), password: password.text, emailRedirectTo: 'nexuscraft://login-callback/');
         if (mounted && response.user != null) {
           setState(() => success = response.session == null
               ? 'حساب ساخته شد. ایمیلت را بررسی کن و روی لینک تأیید Nexus Craft بزن. پوشه هرزنامه (Spam) را هم بررسی کن.'
