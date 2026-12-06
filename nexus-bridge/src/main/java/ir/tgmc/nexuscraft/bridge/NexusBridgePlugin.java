@@ -9,7 +9,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -38,6 +38,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
     private static final Gson GSON = new Gson();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private final Set<UUID> muted = ConcurrentHashMap.newKeySet();
+    private final Set<String> processedCommandIds = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> muteExpiry = new ConcurrentHashMap<>();
     private String endpoint;
     private String serverId;
@@ -75,7 +76,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
     private void startNetworkLoops() {
         long heartbeatTicks = Math.max(20, getConfig().getLong("heartbeat-seconds", 30) * 20);
         long pollTicks = Math.max(20, getConfig().getLong("command-poll-seconds", 3) * 20);
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::sendHeartbeat, 20L, heartbeatTicks);
+        Bukkit.getScheduler().runTaskTimer(this, this::sendHeartbeat, 20L, heartbeatTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollCommands, 40L, pollTicks);
     }
 
@@ -156,6 +157,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
                         for (var element : root.getAsJsonArray("commands")) {
                             if (element.isJsonObject()) {
                                 JsonObject command = element.getAsJsonObject();
+                                String commandId = string(command, "id");
+                                if (commandId.isBlank() || !processedCommandIds.add(commandId)) continue;
                                 Bukkit.getScheduler().runTask(this, () -> executeCommand(command));
                             }
                         }
@@ -201,7 +204,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
     public void onQuit(PlayerQuitEvent event) { sendEvent("player_quit", event.getPlayer()); }
 
     @EventHandler
-    public void onChat(AsyncPlayerChatEvent event) {
+    public void onChat(AsyncChatEvent event) {
         UUID id = event.getPlayer().getUniqueId();
         if (!muted.contains(id)) return;
         Long until = muteExpiry.get(id);
