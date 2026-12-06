@@ -2,6 +2,10 @@ package ir.tgmc.nexuscraft.bridge;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import net.luckperms.api.LuckPerms;
+import net.luckperms.api.LuckPermsProvider;
+import net.luckperms.api.node.NodeType;
+import net.luckperms.api.node.types.InheritanceNode;
 import com.google.gson.JsonParser;
 import org.bukkit.BanList;
 import org.bukkit.ChatColor;
@@ -37,6 +41,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class NexusBridgePlugin extends JavaPlugin implements Listener, CommandExecutor {
     private static final Gson GSON = new Gson();
@@ -49,6 +55,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     private String secret;
     private Set<String> allowedActions;
     private long maxMuteSeconds;
+    private LuckPerms luckPerms;
+    private final AtomicBoolean rankSyncRunning = new AtomicBoolean(false);
 
     @Override
     public void onEnable() {
@@ -70,6 +78,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         } else {
             getLogger().info("Bridge configured. Waiting for trusted backend connection.");
             startNetworkLoops();
+            startRankSync();
         }
         Bukkit.getPluginManager().registerEvents(this, this);
         if (getCommand("nexus") != null) getCommand("nexus").setExecutor(this);
@@ -87,6 +96,116 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         long pollTicks = Math.max(20, getConfig().getLong("command-poll-seconds", 3) * 20);
         Bukkit.getScheduler().runTaskTimer(this, this::sendHeartbeat, 20L, heartbeatTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollCommands, 40L, pollTicks);
+    }
+
+
+    private void startRankSync() {
+        if (!Bukkit.getPluginManager().isPluginEnabled("LuckPerms")) {
+            getLogger().warning("LuckPerms is not installed/enabled. Rank synchronization is disabled; other bridge features remain active.");
+            return;
+        }
+        try {
+            luckPerms = LuckPermsProvider.get();
+        } catch (IllegalStateException ex) {
+            getLogger().warning("LuckPerms API is unavailable. Rank synchronization is disabled.");
+            return;
+        }
+        long syncTicks = Math.max(1200, getConfig().getLong("rank-sync-seconds", 60) * 20);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollRankSync, 100L, syncTicks);
+        getLogger().info("LuckPerms detected. Secure rank synchronization enabled.");
+    }
+
+    private void pollRankSync() {
+        if (!isConfigured() || luckPerms == null || !rankSyncRunning.compareAndSet(false, true)) return;
+        JsonObject payload = new JsonObject();
+        payload.addProperty("serverId", serverId);
+        payload.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+        String body = GSON.toJson(payload);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=rank-sync"))
+                .timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json")
+                .header("X-Nexus-Server", serverId)
+                .header("X-Nexus-Signature", hmac(body))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenCompose(response -> {
+                    if (response.statusCode() != 200) {
+                        throw new IllegalStateException("rank-sync HTTP " + response.statusCode());
+                    }
+                    String signature = response.headers().firstValue("X-Nexus-Signature").orElse("");
+                    if (!constantTimeEquals(hmac(response.body()), signature)) {
+                        throw new IllegalStateException("rank-sync signature invalid");
+                    }
+                    JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+                    return applyRankSnapshot(root);
+                })
+                .whenComplete((ignored, error) -> {
+                    rankSyncRunning.set(false);
+                    if (error != null) {
+                        getLogger().warning("LuckPerms rank sync failed: " + error.getClass().getSimpleName());
+                    }
+                });
+    }
+
+    private CompletableFuture<Void> applyRankSnapshot(JsonObject root) {
+        if (!root.has("groups") || !root.get("groups").isJsonArray()
+                || !root.has("players") || !root.get("players").isJsonArray()) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid rank snapshot"));
+        }
+
+        Set<String> managedGroups = new HashSet<>();
+        for (var item : root.getAsJsonArray("groups")) {
+            if (!item.isJsonPrimitive()) continue;
+            String group = item.getAsString().toLowerCase(Locale.ROOT);
+            if (group.matches("nexus_[a-z0-9_]{2,40}")) managedGroups.add(group);
+        }
+
+        List<CompletableFuture<?>> groupTasks = new ArrayList<>();
+        for (String groupName : managedGroups) {
+            CompletableFuture<?> task = luckPerms.getGroupManager().loadGroup(groupName)
+                    .thenCompose(existing -> existing.isPresent()
+                            ? CompletableFuture.completedFuture(existing.get())
+                            : luckPerms.getGroupManager().createAndLoadGroup(groupName))
+                    .thenAccept(group -> { });
+            groupTasks.add(task);
+        }
+
+        return CompletableFuture.allOf(groupTasks.toArray(CompletableFuture[]::new))
+                .thenCompose(ignored -> {
+                    List<CompletableFuture<Void>> userTasks = new ArrayList<>();
+                    for (var playerElement : root.getAsJsonArray("players")) {
+                        if (!playerElement.isJsonObject()) continue;
+                        JsonObject player = playerElement.getAsJsonObject();
+                        UUID uuid;
+                        try {
+                            uuid = UUID.fromString(string(player, "uuid"));
+                        } catch (IllegalArgumentException ex) {
+                            continue;
+                        }
+
+                        Set<String> desiredGroups = new HashSet<>();
+                        if (player.has("groups") && player.get("groups").isJsonArray()) {
+                            for (var groupElement : player.getAsJsonArray("groups")) {
+                                if (!groupElement.isJsonPrimitive()) continue;
+                                String group = groupElement.getAsString().toLowerCase(Locale.ROOT);
+                                if (managedGroups.contains(group)) desiredGroups.add(group);
+                            }
+                        }
+
+                        userTasks.add(luckPerms.getUserManager().modifyUser(uuid, user -> {
+                            // Only the reserved nexus_* groups are managed by this bridge.
+                            user.data().clear(NodeType.INHERITANCE.predicate(node ->
+                                    managedGroups.contains(node.getGroupName())));
+                            for (String group : desiredGroups) {
+                                user.data().add(InheritanceNode.builder(group).build());
+                            }
+                        }));
+                    }
+                    return CompletableFuture.allOf(userTasks.toArray(CompletableFuture[]::new));
+                })
+                .thenRun(() -> getLogger().fine("LuckPerms rank snapshot applied."));
     }
 
     private JsonObject snapshot() {
