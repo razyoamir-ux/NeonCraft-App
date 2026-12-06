@@ -208,3 +208,83 @@ end;
 $$;
 revoke all on function public.nexus_complete_command(uuid,boolean) from public, anon, authenticated;
 grant execute on function public.nexus_complete_command(uuid,boolean) to service_role;
+
+
+-- Nexus Craft Controller application features (December 2026).
+-- All app-private data is service-role-only; the mobile client uses the Edge Function.
+create table if not exists public.nexus_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default '',
+  minecraft_uuid uuid unique,
+  minecraft_name text,
+  notifications_enabled boolean not null default true,
+  updated_at timestamptz not null default now(),
+  linked_at timestamptz
+);
+alter table public.nexus_profiles enable row level security;
+revoke all on public.nexus_profiles from public, anon, authenticated;
+grant all on public.nexus_profiles to service_role;
+
+create table if not exists public.nexus_link_codes (
+  code text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.nexus_app_messages (
+  id uuid primary key default gen_random_uuid(),
+  sender_id uuid not null references auth.users(id) on delete cascade,
+  recipient_id uuid not null references auth.users(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz,
+  check (sender_id <> recipient_id)
+);
+create table if not exists public.nexus_tasks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 100),
+  description text not null default '' check (char_length(description) <= 1000),
+  is_done boolean not null default false,
+  due_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.nexus_friendships (
+  id uuid primary key default gen_random_uuid(),
+  requester_id uuid not null references auth.users(id) on delete cascade,
+  addressee_id uuid not null references auth.users(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (requester_id <> addressee_id),
+  unique (requester_id, addressee_id)
+);
+alter table public.nexus_link_codes enable row level security;
+alter table public.nexus_app_messages enable row level security;
+alter table public.nexus_tasks enable row level security;
+alter table public.nexus_friendships enable row level security;
+revoke all on public.nexus_link_codes, public.nexus_app_messages, public.nexus_tasks, public.nexus_friendships from public, anon, authenticated;
+grant all on public.nexus_link_codes, public.nexus_app_messages, public.nexus_tasks, public.nexus_friendships to service_role;
+
+create or replace function public.nexus_consume_link_code(p_code text, p_player_uuid uuid, p_player_name text)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare linked_user uuid;
+begin
+  if p_code !~ '^[A-Z0-9]{8,12}$' or p_player_name !~ '^[A-Za-z0-9_]{3,16}$' then return false; end if;
+  select c.user_id into linked_user from public.nexus_link_codes c
+   where c.code = p_code and c.used_at is null and c.expires_at > now() for update;
+  if linked_user is null then return false; end if;
+  update public.nexus_link_codes set used_at = now() where code = p_code;
+  insert into public.nexus_profiles(user_id,minecraft_uuid,minecraft_name,linked_at,updated_at)
+  values (linked_user,p_player_uuid,p_player_name,now(),now())
+  on conflict (user_id) do update set minecraft_uuid=excluded.minecraft_uuid,
+    minecraft_name=excluded.minecraft_name,linked_at=now(),updated_at=now();
+  return true;
+exception when unique_violation then return false;
+end;
+$$;
+revoke all on function public.nexus_consume_link_code(text,uuid,text) from public, anon, authenticated;
+grant execute on function public.nexus_consume_link_code(text,uuid,text) to service_role;
