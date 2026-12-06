@@ -82,17 +82,23 @@ class _AuthPageState extends State<AuthPage> {
   final password = TextEditingController();
   bool register = false, busy = false, obscure = true;
   String? error;
+  String? success;
 
   Future<void> submit() async {
     if (email.text.trim().isEmpty || password.text.isEmpty) {
       setState(() => error = 'ایمیل و رمز عبور را وارد کن.');
       return;
     }
-    setState(() { busy = true; error = null; });
+    setState(() { busy = true; error = null; success = null; });
     try {
       final auth = Supabase.instance.client.auth;
       if (register) {
-        await auth.signUp(email: email.text.trim(), password: password.text);
+        final response = await auth.signUp(email: email.text.trim(), password: password.text);
+        if (mounted && response.user != null) {
+          setState(() => success = response.session == null
+              ? 'حساب ساخته شد. ایمیلت را بررسی کن و روی لینک تأیید Nexus Craft بزن. پوشه هرزنامه (Spam) را هم بررسی کن.'
+              : 'حساب با موفقیت ساخته شد و وارد برنامه شدی.');
+        }
       } else {
         await auth.signInWithPassword(email: email.text.trim(), password: password.text);
       }
@@ -125,9 +131,10 @@ class _AuthPageState extends State<AuthPage> {
           const SizedBox(height: 12),
           TextField(controller: password, obscureText: obscure, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: 'رمز عبور', prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(onPressed: () => setState(() => obscure = !obscure), icon: Icon(obscure ? Icons.visibility : Icons.visibility_off)))),
           if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Colors.redAccent), textAlign: TextAlign.center)),
+          if (success != null) Padding(padding: const EdgeInsets.only(top: 12), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.green.withValues(alpha: .14), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.greenAccent.withValues(alpha: .45))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.mark_email_read_outlined, color: Colors.greenAccent), const SizedBox(width: 10), Expanded(child: Text(success!, style: const TextStyle(color: Colors.white, height: 1.5)))]))),
           const SizedBox(height: 18),
           FilledButton(onPressed: busy ? null : submit, style: FilledButton.styleFrom(backgroundColor: electricBlue, padding: const EdgeInsets.symmetric(vertical: 16)), child: Text(busy ? 'لطفاً صبر کن...' : register ? 'ثبت‌نام' : 'ورود')),
-          TextButton(onPressed: busy ? null : () => setState(() { register = !register; error = null; }), child: Text(register ? 'حساب داری؟ ورود' : 'حساب نداری؟ ثبت‌نام کن')),
+          TextButton(onPressed: busy ? null : () => setState(() { register = !register; error = null; success = null; }), child: Text(register ? 'حساب داری؟ ورود' : 'حساب نداری؟ ثبت‌نام کن')),
           const Divider(height: 28, color: Colors.white24),
           OutlinedButton.icon(
             onPressed: busy ? null : () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomeShell(isGuest: true))),
