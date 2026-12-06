@@ -116,20 +116,20 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, profile: data ?? { display_name: "", minecraft_uuid: null, minecraft_name: null, notifications_enabled: true, linked_at: null } });
       }
       if (action === "tasks") {
-        const { data, error } = await db.schema("private").from("nexus_tasks")
+        const { data, error } = await db.from("nexus_tasks")
           .select("id,title,description,is_done,due_at,created_at")
           .eq("user_id", user.id).order("created_at", { ascending: false }).limit(100);
         if (error) return fail(503, "tasks_lookup_failed");
         return json({ ok: true, tasks: data ?? [] });
       }
-      const { data: inbox, error: inboxError } = await db.schema("private").from("nexus_app_messages")
+      const { data: inbox, error: inboxError } = await db.from("nexus_app_messages")
         .select("id,sender_id,recipient_id,body,created_at,read_at")
         .eq("recipient_id", user.id).order("created_at", { ascending: false }).limit(50);
-      const { data: sent, error: sentError } = await db.schema("private").from("nexus_app_messages")
+      const { data: sent, error: sentError } = await db.from("nexus_app_messages")
         .select("id,sender_id,recipient_id,body,created_at,read_at")
         .eq("sender_id", user.id).order("created_at", { ascending: false }).limit(50);
       if (inboxError || sentError) return fail(503, "messages_lookup_failed");
-      await db.schema("private").from("nexus_app_messages").update({ read_at: new Date().toISOString() })
+      await db.from("nexus_app_messages").update({ read_at: new Date().toISOString() })
         .eq("recipient_id", user.id).is("read_at", null);
       const messages = [...(inbox ?? []), ...(sent ?? [])]
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 80);
@@ -225,7 +225,7 @@ Deno.serve(async (req: Request) => {
         const random = new Uint8Array(10);
         crypto.getRandomValues(random);
         const code = Array.from(random, b => alphabet[b % alphabet.length]).join("");
-        const { error } = await db.schema("private").from("nexus_link_codes").insert({
+        const { error } = await db.from("nexus_link_codes").insert({
           code, user_id: user.id, expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
         });
         if (error) return fail(503, "link_code_create_failed");
@@ -268,7 +268,7 @@ Deno.serve(async (req: Request) => {
           const title = cleanText(value.title, 100);
           const description = cleanText(value.description, 1000);
           if (!title) return fail(400, "task_title_required");
-          const { data, error } = await db.schema("private").from("nexus_tasks")
+          const { data, error } = await db.from("nexus_tasks")
             .insert({ user_id: user.id, title, description }).select("id,title,description,is_done,due_at,created_at").single();
           if (error) return fail(503, "task_create_failed");
           return json({ ok: true, task: data }, 201);
@@ -276,17 +276,17 @@ Deno.serve(async (req: Request) => {
         const id = cleanText(value.id, 36);
         if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400, "invalid_task_id");
         if (operation === "toggle") {
-          const { data: current, error: readError } = await db.schema("private").from("nexus_tasks")
+          const { data: current, error: readError } = await db.from("nexus_tasks")
             .select("is_done").eq("id", id).eq("user_id", user.id).maybeSingle();
           if (readError || !current) return fail(404, "task_not_found");
-          const { error } = await db.schema("private").from("nexus_tasks")
+          const { error } = await db.from("nexus_tasks")
             .update({ is_done: !current.is_done, updated_at: new Date().toISOString() })
             .eq("id", id).eq("user_id", user.id);
           if (error) return fail(503, "task_update_failed");
           return json({ ok: true });
         }
         if (operation === "delete") {
-          const { error } = await db.schema("private").from("nexus_tasks").delete().eq("id", id).eq("user_id", user.id);
+          const { error } = await db.from("nexus_tasks").delete().eq("id", id).eq("user_id", user.id);
           if (error) return fail(503, "task_delete_failed");
           return json({ ok: true });
         }
@@ -304,7 +304,7 @@ Deno.serve(async (req: Request) => {
         if (profileError) return fail(503, "recipient_lookup_failed");
         if (!profile) return fail(404, "recipient_not_linked");
         if (profile.user_id === user.id) return fail(400, "cannot_message_self");
-        const { error } = await db.schema("private").from("nexus_app_messages").insert({
+        const { error } = await db.from("nexus_app_messages").insert({
           sender_id: user.id, recipient_id: profile.user_id, body,
         });
         if (error) return fail(503, "message_send_failed");
