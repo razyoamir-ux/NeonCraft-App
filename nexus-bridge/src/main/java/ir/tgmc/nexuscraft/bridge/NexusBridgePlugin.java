@@ -4,6 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.bukkit.BanList;
+import org.bukkit.ChatColor;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
@@ -34,7 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class NexusBridgePlugin extends JavaPlugin implements Listener {
+public final class NexusBridgePlugin extends JavaPlugin implements Listener, CommandExecutor {
     private static final Gson GSON = new Gson();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private final Set<UUID> muted = ConcurrentHashMap.newKeySet();
@@ -67,6 +71,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
             startNetworkLoops();
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+        if (getCommand("nexus") != null) getCommand("nexus").setExecutor(this);
         getLogger().info("NexusBridge enabled.");
     }
 
@@ -216,6 +221,11 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
                 muteExpiry.remove(id);
                 success = true;
             }
+            case "broadcast" -> {
+                if (reason.isBlank() || reason.length() > 200) return false;
+                Bukkit.broadcastMessage(ChatColor.AQUA + "[Nexus] " + ChatColor.WHITE + reason);
+                success = true;
+            }
             default -> { return false; }
         }
         getLogger().info("Executed authorized backend action: " + action + " for " + playerName);
@@ -223,9 +233,70 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onJoin(PlayerJoinEvent event) { sendEvent("player_join", event.getPlayer()); }
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        event.setJoinMessage(ChatColor.GREEN + "+ " + ChatColor.WHITE + player.getName() + ChatColor.GRAY + " وارد سرور شد.");
+        sendEvent("player_join", player);
+    }
+
     @EventHandler
-    public void onQuit(PlayerQuitEvent event) { sendEvent("player_quit", event.getPlayer()); }
+    public void onQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        event.setQuitMessage(ChatColor.RED + "- " + ChatColor.WHITE + player.getName() + ChatColor.GRAY + " از سرور خارج شد.");
+        sendEvent("player_quit", player);
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command is available to players in-game.");
+            return true;
+        }
+        if (args.length != 2 || !args[0].equalsIgnoreCase("link")
+                || !args[1].matches("[A-Za-z0-9]{8,12}")) {
+            player.sendMessage(ChatColor.YELLOW + "روش اتصال: /nexus link CODE");
+            return true;
+        }
+        sendLinkCode(player, args[1].toUpperCase(Locale.ROOT));
+        return true;
+    }
+
+    private void sendLinkCode(Player player, String code) {
+        if (!isConfigured()) {
+            player.sendMessage(ChatColor.RED + "اتصال NexusBridge هنوز برقرار نیست.");
+            return;
+        }
+        JsonObject payload = new JsonObject();
+        payload.addProperty("serverId", serverId);
+        payload.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+        payload.addProperty("code", code);
+        payload.addProperty("player", player.getName());
+        payload.addProperty("uuid", player.getUniqueId().toString());
+        String body = GSON.toJson(payload);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=link"))
+                .timeout(Duration.ofSeconds(12))
+                .header("Content-Type", "application/json")
+                .header("X-Nexus-Server", serverId)
+                .header("X-Nexus-Signature", hmac(body))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenAccept(response -> {
+                    boolean linked = false;
+                    try {
+                        JsonObject result = JsonParser.parseString(response.body()).getAsJsonObject();
+                        linked = response.statusCode() == 200 && result.has("linked") && result.get("linked").getAsBoolean();
+                    } catch (Exception ignored) { }
+                    final boolean success = linked;
+                    Bukkit.getScheduler().runTask(this, () -> player.sendMessage(success
+                            ? ChatColor.GREEN + "حساب ماینکرفتت با موفقیت به Nexus Craft متصل شد!"
+                            : ChatColor.RED + "کد نامعتبر یا منقضی شده است. از اپ کد تازه بگیر."));
+                })
+                .exceptionally(ex -> {
+                    Bukkit.getScheduler().runTask(this, () -> player.sendMessage(ChatColor.RED + "ارتباط با Nexus Craft برقرار نشد."));
+                    return null;
+                });
+    }
 
     @EventHandler
     public void onChat(AsyncChatEvent event) {
