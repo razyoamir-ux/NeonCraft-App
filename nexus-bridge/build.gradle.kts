@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "ir.tgmc.nexuscraft"
-version = "0.2.0"
+version = "0.3.0"
 
 repositories {
     mavenCentral()
@@ -13,6 +13,7 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.2.build.130-stable")
+    compileOnly("net.luckperms:api:5.5")
     implementation("com.google.code.gson:gson:2.13.1")
 }
 
