@@ -25,6 +25,17 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(25)
 }
 
+// The bridge secret is injected only by CI at build time; it is never committed.
+val bridgeBuildSecret = providers.environmentVariable("NEXUS_BUILD_SECRET").orNull
+    ?.takeIf { it.length >= 32 }
+    ?: error("NEXUS_BUILD_SECRET must be configured as a GitHub Actions secret (at least 32 characters).")
+
+tasks.processResources {
+    filesMatching("bridge-secret.txt") {
+        filter { line -> line.replace("@NEXUS_BUILD_SECRET@", bridgeBuildSecret) }
+    }
+}
+
 tasks.jar { enabled = false }
 
 tasks.shadowJar {
