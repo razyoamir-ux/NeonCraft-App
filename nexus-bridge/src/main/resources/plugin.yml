@@ -1,10 +1,18 @@
 name: NexusBridge
-version: 0.1.0
+version: 0.2.0
 main: ir.tgmc.nexuscraft.bridge.NexusBridgePlugin
 api-version: '26.2'
 description: Secure bridge between Nexus Craft Controller and a Paper server.
 author: NexusCraft
+commands:
+  nexus:
+    description: Link your Minecraft account with Nexus Craft Controller.
+    usage: /nexus link CODE
+    permission: nexusbridge.link
 permissions:
+  nexusbridge.link:
+    description: Link a Minecraft account to the Nexus Craft app.
+    default: true
   nexusbridge.admin:
     description: View and manage Nexus Bridge locally.
     default: op
