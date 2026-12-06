@@ -2,42 +2,47 @@
 
 NexusBridge is the server-side connector for Nexus Craft Controller.
 
-## What this first build does
+## Implemented features
 
 - Sends signed server heartbeats (online count, max players, Minecraft version, MOTD and online player UUID/name/world).
-- Sends player join/quit events.
+- Sends player join/quit events to the trusted backend.
+- Announces joins and quits in Persian in the Minecraft chat.
+- Links a Minecraft UUID/name to an authenticated app account using a one-time five-minute code: create the code in the app, then run `/nexus link CODE) in-game.
 - Polls a trusted backend for signed management actions.
-- Supports kick, ban, pardon, mute and unmute actions.
+- Supports kick, ban, pardon, mute, unmute and staff announcements/broadcast.
 - Runs Bukkit/Paper operations on the server thread; network requests run asynchronously.
 - Rejects command responses without a valid HMAC-SHA256 signature.
 
 Target: Paper 26.2, Java 25. The Paper API is a compile-only dependency and Gson is shaded into the plugin JAR.
 
-## Important: backend is a required companion
+## Backend routes
 
-The trusted Supabase Edge Function `nexus-control` is deployed at the endpoint configured in `config.yml`. It accepts these signed routes:
+The trusted Supabase Edge Function `nexus-control` is deployed at the endpoint configured in `config.yml`. It accepts:
 
-- `POST /functions/v1/nexus-control?action=heartbeat`
-- `POST /functions/v1/nexus-control?action=events`
-- `POST /functions/v1/nexus-control?action=poll`
-- `POST /functions/v1/nexus-control?action=complete`
+- Signed server routes: `heartbeat`, `events`, `poll`, `complete`, `link`.
+- Authenticated app routes: `status`, `me`, `profile`, `link-code`, `friends`, `messages`, `tasks`, `command`.
 
-All requests include `X-Nexus-Server` and `X-Nexus-Signature`. The signature is Base64(HMAC-SHA256(raw UTF-8 request body, shared-secret)). The command-poll response must include `X-Nexus-Signature` calculated the same way over the exact raw response body. The backend must authenticate the server, verify signatures in constant time, enforce per-user rank permissions from trusted database records (never user-editable metadata), consume commands once, and audit every action.
+All server requests include `X-Nexus-Server` and `X-Nexus-Signature`. The signature is Base64(HMAC-SHA256(raw UTF-8 request body, shared-secret)). The command-poll response must include `X-Nexus-Signature` calculated over the exact raw response body.
 
-Do not expose Supabase service-role/secret keys in the plugin or Android app. The shared secret belongs only in the server's private config and the trusted backend's secret store. Use a unique random secret per server and HTTPS only.
+## Secret handling
 
-## Install (only after the server owner authorizes it)
+The plugin build workflow injects `NEXUS_BUILD_SECRET` from GitHub Actions into the generated JAR. The backend uses the matching `NEXUS_BRIDGE_SHARED_KEY_V2` Edge Function secret. Never put the secret in the Android app or commit it to source control. A secret embedded in a JAR can be extracted by anyone who obtains that JAR, so keep distribution limited to the authorized server owner and rotate it if exposed.
 
-1. Build the shaded JAR with the GitHub Actions workflow.
-2. Set `server-id`, `endpoint` and a long random `shared-secret` in `plugins/NexusBridge/config.yml`.
-3. Put `NexusBridge-0.1.0.jar` in the Paper server's `plugins` folder.
-4. Restart Paper and inspect the console for `NexusBridge enabled`.
-5. Before starting the server, set the exact same random secret as `NEXUS_BRIDGE_SECRET` in Supabase Edge Function Secrets and as `shared-secret` in the server config. Never send this secret to the Android app or commit it to GitHub.
+## Install / update
+
+1. Download the latest `NexusBridge-Paper-26.2` artifact from the successful GitHub Actions workflow.
+2. Replace the old JAR in the server's `plugins` folder.
+3. Restart Paper.
+4. Check the console for `Bridge configured. Waiting for trusted backend connection.` and successful heartbeat/poll activity.
+5. In the app, create a Minecraft link code, then join the server and run `/nexus link CODE`.
+
+The plugin's embedded secret is loaded first. The legacy `shared-secret` config fallback remains for older/manual setups.
 
 ## Current limitations
 
-- The backend and schema are deployed. The Android app reads public server status and exposes the command panel only to users whose trusted database role permits it. The live Paper server is not connected until the server owner configures the shared secret and installs the plugin.
+- The app's friend list, private messaging, personal tasks and profile settings use the authenticated Edge Function.
+- The server-side link, join/quit announcements and broadcasts require the latest plugin JAR to be installed and the matching bridge secret to be configured.
 - Mute state is in-memory and resets on server restart.
-- The plugin has not been installed or tested on the live Nexuscraft server.
-- Public player names are hidden by default. Only set `NEXUS_PUBLIC_PLAYER_LIST=true` in Edge Function secrets after the server owner explicitly approves public player-list display.
+- The live Paper server has not been runtime-tested from this development session. A successful CI build is not proof of a successful connection to the live server.
+- Public player names are hidden by default. Only set `NEXUS_PUBLIC_PLAYER_LIST=true` after the server owner explicitly approves public player-list display.
 - Signed bridge requests have a 120-second timestamp window and replay protection.
