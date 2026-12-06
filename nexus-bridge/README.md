@@ -15,7 +15,7 @@ Target: Paper 26.2, Java 25. The Paper API is a compile-only dependency and Gson
 
 ## Important: backend is a required companion
 
-This plugin is not connected to the existing Supabase project yet. It expects a trusted HTTPS backend implementing these routes:
+The trusted Supabase Edge Function `nexus-control` is deployed at the endpoint configured in `config.yml`. It accepts these signed routes:
 
 - `POST /functions/v1/nexus-control?action=heartbeat`
 - `POST /functions/v1/nexus-control?action=events`
@@ -31,11 +31,11 @@ Do not expose Supabase service-role/secret keys in the plugin or Android app. Th
 2. Set `server-id`, `endpoint` and a long random `shared-secret` in `plugins/NexusBridge/config.yml`.
 3. Put `NexusBridge-0.1.0.jar` in the Paper server's `plugins` folder.
 4. Restart Paper and inspect the console for `NexusBridge enabled`.
-5. Do not install while the endpoint is still a placeholder.
+5. Before starting the server, set the exact same random secret as `NEXUS_BRIDGE_SECRET` in Supabase Edge Function Secrets and as `shared-secret` in the server config. Never send this secret to the Android app or commit it to GitHub.
 
 ## Current limitations
 
-- The Supabase Edge Function `nexus-control` and database schema are deployed. Configure the same random shared secret in the Supabase Edge Function secrets as `NEXUS_BRIDGE_SECRET` and in the server config before connecting.
+- The backend and schema are deployed, but the live Paper server is not connected until the server owner configures the shared secret and installs the plugin.
 - Mute state is in-memory and resets on server restart.
 - The plugin has not been installed or tested on the live Nexuscraft server.
 - Player data should only be displayed in the app according to the server owner's privacy settings.
