@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -202,17 +205,8 @@ class DashboardPage extends StatelessWidget {
     const SizedBox(height: 18),
     Text(isGuest ? 'خوش آمدی، مهمان!' : 'داشبورد سرور', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
     const SizedBox(height: 14),
-    const GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('TEHRAN GAMING', style: TextStyle(color: Color(0xFF9FC7FF), letterSpacing: 2, fontSize: 12)),
-      SizedBox(height: 8),
-      Text('Nexuscraft', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
-      SizedBox(height: 6),
-      SelectableText('nexuscraft.tgmc.ir', style: TextStyle(color: Colors.white70)),
-      SizedBox(height: 16),
-      Row(children: [Icon(Icons.info_outline, color: Colors.amber), SizedBox(width: 8), Expanded(child: Text('اتصال زنده سرور در مرحله بعد فعال می‌شود.', style: TextStyle(color: Colors.white70)))]),
-    ])),
+    const LiveServerPanel(compact: true),
     const SizedBox(height: 14),
-    const Row(children: [Expanded(child: StatCard(icon: Icons.people_alt_outlined, title: 'بازیکنان آنلاین', value: '—')), SizedBox(width: 12), Expanded(child: StatCard(icon: Icons.wifi_tethering, title: 'وضعیت سرور', value: 'نامشخص'))]),
     const SizedBox(height: 18),
     const Text('بخش‌های برنامه', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
     const SizedBox(height: 12),
@@ -226,12 +220,124 @@ class DashboardPage extends StatelessWidget {
 class PlayersPage extends StatelessWidget {
   const PlayersPage({super.key});
   @override
-  Widget build(BuildContext context) => SectionPage(
-    icon: Icons.groups_outlined,
-    title: 'بازیکنان سرور',
-    subtitle: 'فهرست بازیکنان و تعداد افراد آنلاین پس از اتصال سرویس وضعیت سرور نمایش داده می‌شود.',
-    child: const InfoCard(icon: Icons.wifi_tethering, title: 'اتصال سرور هنوز فعال نیست', body: 'آدرس سرور: nexuscraft.tgmc.ir'),
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(20),
+    children: const [
+      Row(children: [Icon(Icons.groups_outlined, color: Color(0xFF8DBBFF), size: 30), SizedBox(width: 12), Text('بازیکنان سرور', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))]),
+      SizedBox(height: 12),
+      Text('اطلاعات عمومی سرور به‌صورت خودکار تازه‌سازی می‌شود. فهرست اسامی به تنظیمات نمایش سرور وابسته است.', style: TextStyle(color: Colors.white70, height: 1.6)),
+      SizedBox(height: 20),
+      LiveServerPanel(compact: false),
+    ],
   );
+}
+
+
+class ServerStatus {
+  final bool online;
+  final int playersOnline;
+  final int maxPlayers;
+  final String version;
+  final String motd;
+  final List<String> players;
+  final DateTime checkedAt;
+  const ServerStatus({required this.online, required this.playersOnline, required this.maxPlayers, required this.version, required this.motd, required this.players, required this.checkedAt});
+
+  factory ServerStatus.fromJson(Map<String, dynamic> json) {
+    final p = json['players'] is Map ? json['players'] as Map : const {};
+    final m = json['motd'] is Map ? json['motd'] as Map : const {};
+    final list = p['list'] is List ? (p['list'] as List).map((e) => e is Map ? (e['name']?.toString() ?? '') : e.toString()).where((e) => e.isNotEmpty).toList() : <String>[];
+    final motdLines = m['clean'] is List ? (m['clean'] as List).map((e) => e.toString()).toList() : <String>[];
+    return ServerStatus(
+      online: json['online'] == true,
+      playersOnline: (p['online'] as num?)?.toInt() ?? 0,
+      maxPlayers: (p['max'] as num?)?.toInt() ?? 0,
+      version: json['version']?.toString() ?? 'نامشخص',
+      motd: motdLines.join('\n'),
+      players: list,
+      checkedAt: DateTime.now(),
+    );
+  }
+}
+
+class LiveServerPanel extends StatefulWidget {
+  final bool compact;
+  const LiveServerPanel({super.key, required this.compact});
+  @override State<LiveServerPanel> createState() => _LiveServerPanelState();
+}
+
+class _LiveServerPanelState extends State<LiveServerPanel> {
+  ServerStatus? status;
+  bool loading = true;
+  String? error;
+  Timer? timer;
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+  }
+
+  Future<void> refresh() async {
+    try {
+      final uri = Uri.parse('https://api.mcsrvstat.us/3/nexuscraft.tgmc.ir');
+      final response = await http.get(uri, headers: {'User-Agent': 'NexusCraftController/0.1 contact: support@nexuscraft.tgmc.ir'}).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final result = ServerStatus.fromJson(decoded);
+      if (!mounted) return;
+      setState(() { status = result; loading = false; error = null; });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { loading = false; error = 'دریافت وضعیت سرور ممکن نشد. برای تلاش دوباره، تازه‌سازی کن.'; });
+    }
+  }
+
+  @override
+  void dispose() { timer?.cancel(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = status;
+    return GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.hub_rounded, color: Color(0xFF8DBBFF)),
+        const SizedBox(width: 10),
+        const Expanded(child: Text('Nexuscraft', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900))),
+        IconButton(onPressed: loading ? null : refresh, tooltip: 'تازه‌سازی', icon: const Icon(Icons.refresh)),
+      ]),
+      const SizedBox(height: 4),
+      const SelectableText('nexuscraft.tgmc.ir', style: TextStyle(color: Colors.white70)),
+      const SizedBox(height: 14),
+      if (loading && s == null) const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator()))
+      else if (s == null) Text(error ?? 'اطلاعات در دسترس نیست', style: const TextStyle(color: Colors.amberAccent))
+      else ...[
+        Row(children: [
+          Icon(s.online ? Icons.check_circle : Icons.cancel, color: s.online ? Colors.greenAccent : Colors.redAccent),
+          const SizedBox(width: 8),
+          Text(s.online ? 'آنلاین' : 'آفلاین', style: TextStyle(fontWeight: FontWeight.bold, color: s.online ? Colors.greenAccent : Colors.redAccent)),
+          const Spacer(),
+          Text('${s.playersOnline} / ${s.maxPlayers} بازیکن', style: const TextStyle(fontWeight: FontWeight.bold)),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [const Icon(Icons.gamepad_outlined, size: 18, color: Colors.white60), const SizedBox(width: 7), Text('نسخه: ${s.version}', style: const TextStyle(color: Colors.white70))]),
+        if (s.motd.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(s.motd, style: const TextStyle(color: Colors.white70))),
+        if (!widget.compact) ...[
+          const Divider(height: 26, color: Colors.white24),
+          const Text('بازیکنان قابل مشاهده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 8),
+          if (s.players.isEmpty)
+            Text(s.online ? 'فهرست عمومی بازیکنان از طرف سرور ارائه نشده است.' : 'سرور آفلاین است.', style: const TextStyle(color: Colors.white60))
+          else
+            ...s.players.map((name) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.person, color: Color(0xFF8DBBFF)), title: Text(name))),
+        ],
+        const SizedBox(height: 8),
+        Text('آخرین بررسی: ${TimeOfDay.fromDateTime(s.checkedAt).format(context)}', style: const TextStyle(color: Colors.white38, fontSize: 11)),
+      ],
+      if (error != null && s != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.amberAccent, fontSize: 12))),
+    ]));
+  }
 }
 
 class FriendsPage extends StatelessWidget {
