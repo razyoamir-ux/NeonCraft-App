@@ -25,6 +25,8 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(25)
 }
 
+tasks.jar { enabled = false }
+
 tasks.shadowJar {
     archiveClassifier.set("")
     relocate("com.google.gson", "ir.tgmc.nexuscraft.bridge.lib.gson")
