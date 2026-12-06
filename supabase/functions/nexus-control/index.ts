@@ -25,6 +25,7 @@ const db = projectUrl && serviceKey
 
 const SERVER_ID = Deno.env.get("NEXUS_SERVER_ID") ?? "nexuscraft-main";
 const BRIDGE_SECRET = Deno.env.get("NEXUS_BRIDGE_SECRET") ?? "";
+const PUBLIC_PLAYER_LIST = Deno.env.get("NEXUS_PUBLIC_PLAYER_LIST") === "true";
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), { status, headers: { ...headers, ...extraHeaders } });
@@ -70,7 +71,9 @@ async function verifyBridge(req: Request, raw: string, body: Record<string, unkn
   if (serverId !== SERVER_ID || body.serverId !== SERVER_ID) return false;
   if (!Number.isFinite(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > 120) return false;
   const expected = await hmac(raw);
-  return constantTimeEqual(expected, signature);
+  if (!constantTimeEqual(expected, signature)) return false;
+  const { data, error } = await db!.rpc("nexus_consume_bridge_nonce", { p_signature: signature });
+  return !error && data === true;
 }
 async function requireUser(req: Request) {
   if (!db) throw new Error("backend_not_configured");
@@ -132,7 +135,7 @@ Deno.serve(async (req: Request) => {
             max_players: max,
             minecraft_version: cleanText(value.version, 40),
             motd: cleanText(value.motd, 300),
-            player_names: names,
+            player_names: PUBLIC_PLAYER_LIST ? names : [],
             updated_at: new Date().toISOString(),
           }, { onConflict: "server_id" });
           if (error) return fail(503, "heartbeat_store_failed");
