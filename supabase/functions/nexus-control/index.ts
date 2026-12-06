@@ -105,6 +105,33 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, server: { ...data, is_online: data.is_online && fresh } });
     }
 
+    if (req.method === "GET" && action === "friends") {
+      const user = await requireUser(req);
+      if (!user) return fail(401, "authentication_required");
+      const { data, error } = await db.from("nexus_friendships")
+        .select("id,requester_id,addressee_id,status,created_at")
+        .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`)
+        .order("created_at", { ascending: false }).limit(100);
+      if (error) return fail(503, "friends_lookup_failed");
+      const rows = data ?? [];
+      const otherIds = [...new Set(rows.map((row: Record<string, unknown>) =>
+        row.requester_id === user.id ? String(row.addressee_id) : String(row.requester_id)))];
+      const { data: profiles, error: profileError } = otherIds.length
+        ? await db.from("nexus_profiles").select("user_id,minecraft_name,display_name").in("user_id", otherIds)
+        : { data: [], error: null };
+      if (profileError) return fail(503, "friend_profiles_failed");
+      const byId = new Map((profiles ?? []).map((p: Record<string, unknown>) => [String(p.user_id), p]));
+      const friends = rows.map((row: Record<string, unknown>) => {
+        const incoming = row.addressee_id === user.id;
+        const otherId = incoming ? String(row.requester_id) : String(row.addressee_id);
+        const profile = byId.get(otherId) ?? {};
+        return { ...row, other_user_id: otherId, minecraft_name: profile.minecraft_name ?? null,
+          display_name: profile.display_name ?? profile.minecraft_name ?? "بازیکن",
+          incoming };
+      });
+      return json({ ok: true, friends });
+    }
+
     if (req.method === "GET" && (action === "profile" || action === "tasks" || action === "messages")) {
       const user = await requireUser(req);
       if (!user) return fail(401, "authentication_required");
@@ -216,6 +243,47 @@ Deno.serve(async (req: Request) => {
           status: 200,
           headers: { ...headers, "X-Nexus-Signature": await hmac(responseBody) },
         });
+      }
+
+      if (action === "friends") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const operation = cleanText(value.operation, 12);
+        if (operation === "request") {
+          const playerName = cleanText(value.playerName, 16);
+          if (!/^[A-Za-z0-9_]{3,16}$/.test(playerName)) return fail(400, "invalid_player_name");
+          const { data: profile, error: lookupError } = await db.from("nexus_profiles")
+            .select("user_id").ilike("minecraft_name", playerName).maybeSingle();
+          if (lookupError) return fail(503, "friend_lookup_failed");
+          if (!profile) return fail(404, "player_not_linked");
+          if (profile.user_id === user.id) return fail(400, "cannot_add_self");
+          const { data: existing, error: existingError } = await db.from("nexus_friendships")
+            .select("id,status,requester_id,addressee_id")
+            .or(`and(requester_id.eq.${user.id},addressee_id.eq.${profile.user_id}),and(requester_id.eq.${profile.user_id},addressee_id.eq.${user.id})`)
+            .maybeSingle();
+          if (existingError) return fail(503, "friend_check_failed");
+          if (existing) return fail(409, existing.addressee_id === user.id && existing.status === "pending" ? "incoming_request_exists" : "friend_request_exists");
+          const { error } = await db.from("nexus_friendships").insert({ requester_id: user.id, addressee_id: profile.user_id });
+          if (error) return fail(503, "friend_request_failed");
+          return json({ ok: true }, 201);
+        }
+        const id = cleanText(value.id, 36);
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400, "invalid_friend_request_id");
+        if (operation === "accept") {
+          const { error } = await db.from("nexus_friendships").update({ status: "accepted", updated_at: new Date().toISOString() })
+            .eq("id", id).eq("addressee_id", user.id).eq("status", "pending");
+          if (error) return fail(503, "friend_accept_failed");
+          return json({ ok: true });
+        }
+        if (operation === "reject" || operation === "remove") {
+          let query = db.from("nexus_friendships").delete().eq("id", id);
+          query = operation === "reject" ? query.eq("addressee_id", user.id).eq("status", "pending")
+            : query.or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+          const { error } = await query;
+          if (error) return fail(503, "friend_remove_failed");
+          return json({ ok: true });
+        }
+        return fail(400, "invalid_friend_operation");
       }
 
       if (action === "link-code") {
