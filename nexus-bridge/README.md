@@ -38,4 +38,5 @@ Do not expose Supabase service-role/secret keys in the plugin or Android app. Th
 - The backend and schema are deployed, but the live Paper server is not connected until the server owner configures the shared secret and installs the plugin.
 - Mute state is in-memory and resets on server restart.
 - The plugin has not been installed or tested on the live Nexuscraft server.
-- Player data should only be displayed in the app according to the server owner's privacy settings.
+- Public player names are hidden by default. Only set `NEXUS_PUBLIC_PLAYER_LIST=true` in Edge Function secrets after the server owner explicitly approves public player-list display.
+- Signed bridge requests have a 120-second timestamp window and replay protection.
