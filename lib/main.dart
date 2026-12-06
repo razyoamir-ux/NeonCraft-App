@@ -70,6 +70,8 @@ class SetupNotice extends StatelessWidget {
         Text('NEXUS CRAFT', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         SizedBox(height: 8),
         Text('اتصال به سرویس احراز هویت تنظیم نشده است.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+        SizedBox(height: 22),
+        Text('Powered by Tehran Gaming', style: TextStyle(color: Colors.white54, fontSize: 11, letterSpacing: 1.1)),
       ],
     )))),
   );
@@ -145,6 +147,7 @@ class _AuthPageState extends State<AuthPage> {
             label: const Text('ورود به‌عنوان مهمان'),
           ),
           const Padding(padding: EdgeInsets.only(top: 9), child: Text('حالت مهمان فقط برای مشاهده بخش‌های عمومی است.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 12))),
+          const Padding(padding: EdgeInsets.only(top: 22), child: Text('Powered by Tehran Gaming', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 11, letterSpacing: 1.1))),
         ])),
       )))),
     ),
@@ -179,13 +182,21 @@ class _HomeShellState extends State<HomeShell> {
     ];
     return Scaffold(
       body: SafeArea(child: IndexedStack(index: index, children: pages)),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF091D4A),
-        indicatorColor: electricBlue.withValues(alpha: .25),
-        selectedIndex: index,
-        onDestinationSelected: (v) => setState(() => index = v),
-        destinations: destinations,
-      ),
+      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+        NavigationBar(
+          backgroundColor: const Color(0xFF091D4A),
+          indicatorColor: electricBlue.withValues(alpha: .25),
+          selectedIndex: index,
+          onDestinationSelected: (v) => setState(() => index = v),
+          destinations: destinations,
+        ),
+        Container(
+          width: double.infinity,
+          color: const Color(0xFF091D4A),
+          padding: const EdgeInsets.only(bottom: 7, top: 2),
+          child: const Text('Powered by Tehran Gaming', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.1)),
+        ),
+      ]),
     );
   }
 }
