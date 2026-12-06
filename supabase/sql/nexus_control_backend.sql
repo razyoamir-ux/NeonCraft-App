@@ -185,3 +185,26 @@ end;
 $$;
 revoke all on function public.nexus_consume_bridge_nonce(text) from public, anon, authenticated;
 grant execute on function public.nexus_consume_bridge_nonce(text) to service_role;
+
+-- Mark a claimed server command as completed or failed after execution.
+create or replace function public.nexus_complete_command(p_command_id uuid, p_success boolean)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare affected integer; target_name text; target_server text;
+begin
+  update private.nexus_control_commands
+     set status = case when p_success then 'completed' else 'failed' end,
+         completed_at = now()
+   where id = p_command_id and status = 'claimed'
+   returning player_name, server_id into target_name, target_server;
+  get diagnostics affected = row_count;
+  if affected = 0 then return false; end if;
+  insert into private.nexus_control_audit(actor_id,server_id,action,target_player,details)
+  values (null,target_server,
+    case when p_success then 'execution_completed' else 'execution_failed' end,
+    target_name,jsonb_build_object('command_id',p_command_id));
+  return true;
+end;
+$$;
+revoke all on function public.nexus_complete_command(uuid,boolean) from public, anon, authenticated;
+grant execute on function public.nexus_complete_command(uuid,boolean) to service_role;
