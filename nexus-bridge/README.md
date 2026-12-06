@@ -20,6 +20,7 @@ The trusted Supabase Edge Function `nexus-control` is deployed at the endpoint c
 - `POST /functions/v1/nexus-control?action=heartbeat`
 - `POST /functions/v1/nexus-control?action=events`
 - `POST /functions/v1/nexus-control?action=poll`
+- `POST /functions/v1/nexus-control?action=complete`
 
 All requests include `X-Nexus-Server` and `X-Nexus-Signature`. The signature is Base64(HMAC-SHA256(raw UTF-8 request body, shared-secret)). The command-poll response must include `X-Nexus-Signature` calculated the same way over the exact raw response body. The backend must authenticate the server, verify signatures in constant time, enforce per-user rank permissions from trusted database records (never user-editable metadata), consume commands once, and audit every action.
 
@@ -35,7 +36,7 @@ Do not expose Supabase service-role/secret keys in the plugin or Android app. Th
 
 ## Current limitations
 
-- The backend and schema are deployed, but the live Paper server is not connected until the server owner configures the shared secret and installs the plugin.
+- The backend and schema are deployed. The Android app reads public server status and exposes the command panel only to users whose trusted database role permits it. The live Paper server is not connected until the server owner configures the shared secret and installs the plugin.
 - Mute state is in-memory and resets on server restart.
 - The plugin has not been installed or tested on the live Nexuscraft server.
 - Public player names are hidden by default. Only set `NEXUS_PUBLIC_PLAYER_LIST=true` in Edge Function secrets after the server owner explicitly approves public player-list display.
