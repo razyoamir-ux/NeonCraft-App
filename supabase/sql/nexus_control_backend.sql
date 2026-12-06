@@ -162,3 +162,26 @@ as $$
 $$;
 revoke all on function public.nexus_get_user_role(uuid) from public, anon, authenticated;
 grant execute on function public.nexus_get_user_role(uuid) to service_role;
+
+-- Replay protection for signed server requests.
+create table if not exists private.nexus_bridge_nonces (
+  signature text primary key,
+  created_at timestamptz not null default now()
+);
+alter table private.nexus_bridge_nonces enable row level security;
+revoke all on private.nexus_bridge_nonces from public, anon, authenticated;
+grant all on private.nexus_bridge_nonces to service_role;
+
+create or replace function public.nexus_consume_bridge_nonce(p_signature text)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from private.nexus_bridge_nonces where created_at < now() - interval '10 minutes';
+  insert into private.nexus_bridge_nonces(signature) values (p_signature);
+  return true;
+exception when unique_violation then
+  return false;
+end;
+$$;
+revoke all on function public.nexus_consume_bridge_nonce(text) from public, anon, authenticated;
+grant execute on function public.nexus_consume_bridge_nonce(text) to service_role;
