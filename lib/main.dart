@@ -15,7 +15,16 @@ const panelBlue = Color(0xFF102D65);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+    await Supabase.initialize(
+      url: supabaseUrl,
+      anonKey: supabaseAnonKey,
+      authOptions: const FlutterAuthClientOptions(
+        // PKCE keeps the email-confirmation callback tied to the signup
+        // flow that started on this device.
+        authFlowType: AuthFlowType.pkce,
+        detectSessionInUri: true,
+      ),
+    );
   }
   runApp(const NexusCraftApp());
 }
@@ -98,7 +107,7 @@ class _AuthPageState extends State<AuthPage> {
     try {
       final auth = Supabase.instance.client.auth;
       if (register) {
-        final response = await auth.signUp(email: email.text.trim(), password: password.text, emailRedirectTo: 'nexuscraft://login-callback/');
+        final response = await auth.signUp(email: email.text.trim(), password: password.text, emailRedirectTo: 'nexuscraft://login-callback');
         if (mounted && response.user != null) {
           setState(() => success = response.session == null
               ? 'حساب ساخته شد. ایمیلت را بررسی کن و روی لینک تأیید Nexus Craft بزن. پوشه هرزنامه (Spam) را هم بررسی کن.'
