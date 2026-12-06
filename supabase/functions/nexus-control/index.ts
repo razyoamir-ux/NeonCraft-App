@@ -24,7 +24,7 @@ const db = projectUrl && serviceKey
   : null;
 
 const SERVER_ID = Deno.env.get("NEXUS_SERVER_ID") ?? "nexuscraft-main";
-const BRIDGE_SECRET = Deno.env.get("NEXUS_BRIDGE_SECRET") ?? "";
+const BRIDGE_SECRET = Deno.env.get("NEXUS_BRIDGE_SHARED_KEY_V2") ?? Deno.env.get("NEXUS_BRIDGE_SECRET") ?? "";
 const PUBLIC_PLAYER_LIST = Deno.env.get("NEXUS_PUBLIC_PLAYER_LIST") === "true";
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
