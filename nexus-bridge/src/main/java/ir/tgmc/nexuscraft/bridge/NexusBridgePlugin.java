@@ -60,6 +60,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
             secret = getConfig().getString("shared-secret", "");
         }
         allowedActions = new HashSet<>(getConfig().getStringList("allowed-actions"));
+        allowedActions.add("broadcast");
         maxMuteSeconds = Math.max(60, getConfig().getLong("max-mute-seconds", 604800));
 
         if (endpoint.isBlank() || serverId.isBlank() || secret.length() < 32
