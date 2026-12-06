@@ -105,6 +105,56 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, server: { ...data, is_online: data.is_online && fresh } });
     }
 
+
+    if (req.method === "GET" && action === "rank-catalog") {
+      const { data, error } = await db.from("nexus_rank_catalog")
+        .select("rank_key,display_name,category,description,color_hex,sort_order,luckperms_group,permissions,assignable")
+        .order("sort_order", { ascending: true });
+      if (error) return fail(503, "rank_catalog_unavailable");
+      return json({ ok: true, ranks: data ?? [] });
+    }
+
+    if (req.method === "GET" && action === "rank-assignments") {
+      const user = await requireUser(req);
+      if (!user) return fail(401, "authentication_required");
+      const { data: role, error: roleError } = await db.rpc("nexus_get_user_role", { p_user_id: user.id });
+      if (roleError) return fail(503, "role_lookup_failed");
+      if (!["admin", "owner"].includes(role ?? "")) return fail(403, "permission_denied");
+      const { data, error } = await db.rpc("nexus_list_player_ranks", {
+        p_actor_id: user.id, p_server_id: SERVER_ID,
+      });
+      if (error) {
+        if (error.code === "42501" || String(error.message).includes("not_authorized")) return fail(403, "permission_denied");
+        return fail(503, "rank_assignments_unavailable");
+      }
+      return json({ ok: true, assignments: data ?? [] });
+    }
+
+
+    if (req.method === "GET" && action === "rank-catalog") {
+      const { data, error } = await db.from("nexus_rank_catalog")
+        .select("rank_key,display_name,category,description,color_hex,sort_order,luckperms_group,permissions,assignable")
+        .order("sort_order", { ascending: true });
+      if (error) return fail(503, "rank_catalog_unavailable");
+      return json({ ok: true, ranks: data ?? [] });
+    }
+
+    if (req.method === "GET" && action === "rank-assignments") {
+      const user = await requireUser(req);
+      if (!user) return fail(401, "authentication_required");
+      const { data: role, error: roleError } = await db.rpc("nexus_get_user_role", { p_user_id: user.id });
+      if (roleError) return fail(503, "role_lookup_failed");
+      if (!["admin", "owner"].includes(role ?? "")) return fail(403, "permission_denied");
+      const { data, error } = await db.rpc("nexus_list_player_ranks", {
+        p_actor_id: user.id, p_server_id: SERVER_ID,
+      });
+      if (error) {
+        if (error.code === "42501" || String(error.message).includes("not_authorized")) return fail(403, "permission_denied");
+        return fail(503, "rank_assignments_unavailable");
+      }
+      return json({ ok: true, assignments: data ?? [] });
+    }
+
     if (req.method === "GET" && action === "friends") {
       const user = await requireUser(req);
       if (!user) return fail(401, "authentication_required");
@@ -377,6 +427,122 @@ Deno.serve(async (req: Request) => {
         });
         if (error) return fail(503, "message_send_failed");
         return json({ ok: true }, 201);
+      }
+
+
+      if (action === "rank-assign" || action === "rank-revoke") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const { data: role, error: roleError } = await db.rpc("nexus_get_user_role", { p_user_id: user.id });
+        if (roleError) return fail(503, "role_lookup_failed");
+        if (!["admin", "owner"].includes(role ?? "")) return fail(403, "permission_denied");
+
+        const playerName = cleanText(value.playerName, 16);
+        const rankKey = cleanText(value.rankKey, 40).toLowerCase();
+        if (!/^[A-Za-z0-9_]{3,16}$/.test(playerName) || !/^[a-z0-9_]{2,40}$/.test(rankKey)) {
+          return fail(400, "invalid_rank_request");
+        }
+        const { data: profile, error: profileError } = await db.from("nexus_profiles")
+          .select("minecraft_uuid,minecraft_name").ilike("minecraft_name", playerName).maybeSingle();
+        if (profileError) return fail(503, "player_lookup_failed");
+        if (!profile?.minecraft_uuid) return fail(404, "linked_player_not_found");
+
+        if (action === "rank-assign") {
+          const note = cleanText(value.note, 300);
+          let expiresAt: string | null = null;
+          if (value.expiresAt !== undefined && value.expiresAt !== null && value.expiresAt !== "") {
+            const parsedExpiry = new Date(String(value.expiresAt));
+            if (!Number.isFinite(parsedExpiry.getTime()) || parsedExpiry.getTime() <= Date.now()) {
+              return fail(400, "invalid_expiry");
+            }
+            expiresAt = parsedExpiry.toISOString();
+          }
+          const { data, error } = await db.rpc("nexus_assign_player_rank", {
+            p_actor_id: user.id,
+            p_player_uuid: profile.minecraft_uuid,
+            p_rank_key: rankKey,
+            p_server_id: SERVER_ID,
+            p_expires_at: expiresAt,
+            p_note: note,
+          });
+          if (error) {
+            if (error.code === "42501" || String(error.message).includes("not_authorized")) return fail(403, "permission_denied");
+            return fail(400, "rank_assignment_rejected");
+          }
+          return json({ ok: true, assignment_id: data }, 201);
+        }
+
+        const reason = cleanText(value.reason, 300);
+        const { data, error } = await db.rpc("nexus_revoke_player_rank", {
+          p_actor_id: user.id,
+          p_player_uuid: profile.minecraft_uuid,
+          p_rank_key: rankKey,
+          p_server_id: SERVER_ID,
+          p_reason: reason,
+        });
+        if (error) {
+          if (error.code === "42501" || String(error.message).includes("not_authorized")) return fail(403, "permission_denied");
+          return fail(400, "rank_revoke_rejected");
+        }
+        return json({ ok: true, revoked: data === true });
+      }
+
+
+      if (action === "rank-assign" || action === "rank-revoke") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const { data: role, error: roleError } = await db.rpc("nexus_get_user_role", { p_user_id: user.id });
+        if (roleError) return fail(503, "role_lookup_failed");
+        if (!["admin", "owner"].includes(role ?? "")) return fail(403, "permission_denied");
+
+        const playerName = cleanText(value.playerName, 16);
+        const rankKey = cleanText(value.rankKey, 40).toLowerCase();
+        if (!/^[A-Za-z0-9_]{3,16}$/.test(playerName) || !/^[a-z0-9_]{2,40}$/.test(rankKey)) {
+          return fail(400, "invalid_rank_request");
+        }
+        const { data: profile, error: profileError } = await db.from("nexus_profiles")
+          .select("minecraft_uuid,minecraft_name").ilike("minecraft_name", playerName).maybeSingle();
+        if (profileError) return fail(503, "player_lookup_failed");
+        if (!profile?.minecraft_uuid) return fail(404, "linked_player_not_found");
+
+        if (action === "rank-assign") {
+          const note = cleanText(value.note, 300);
+          let expiresAt: string | null = null;
+          if (value.expiresAt !== undefined && value.expiresAt !== null && value.expiresAt !== "") {
+            const parsedExpiry = new Date(String(value.expiresAt));
+            if (!Number.isFinite(parsedExpiry.getTime()) || parsedExpiry.getTime() <= Date.now()) {
+              return fail(400, "invalid_expiry");
+            }
+            expiresAt = parsedExpiry.toISOString();
+          }
+          const { data, error } = await db.rpc("nexus_assign_player_rank", {
+            p_actor_id: user.id,
+            p_player_uuid: profile.minecraft_uuid,
+            p_rank_key: rankKey,
+            p_server_id: SERVER_ID,
+            p_expires_at: expiresAt,
+            p_note: note,
+          });
+          if (error) {
+            if (error.code === "42501" || String(error.message).includes("not_authorized")) return fail(403, "permission_denied");
+            return fail(400, "rank_assignment_rejected");
+          }
+          return json({ ok: true, assignment_id: data }, 201);
+        }
+
+        const reason = cleanText(value.reason, 300);
+        const { data, error } = await db.rpc("nexus_revoke_player_rank", {
+          p_actor_id: user.id,
+          p_player_uuid: profile.minecraft_uuid,
+          p_rank_key: rankKey,
+          p_server_id: SERVER_ID,
+          p_reason: reason,
+        });
+        if (error) {
+          if (error.code === "42501" || String(error.message).includes("not_authorized")) return fail(403, "permission_denied");
+          return fail(400, "rank_revoke_rejected");
+        }
+        return json({ ok: true, revoked: data === true });
       }
 
       if (action === "command") {
