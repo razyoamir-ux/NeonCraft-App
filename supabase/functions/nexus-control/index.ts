@@ -105,6 +105,37 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, server: { ...data, is_online: data.is_online && fresh } });
     }
 
+    if (req.method === "GET" && (action === "profile" || action === "tasks" || action === "messages")) {
+      const user = await requireUser(req);
+      if (!user) return fail(401, "authentication_required");
+      if (action === "profile") {
+        const { data, error } = await db.from("nexus_profiles")
+          .select("display_name,minecraft_uuid,minecraft_name,notifications_enabled,linked_at")
+          .eq("user_id", user.id).maybeSingle();
+        if (error) return fail(503, "profile_lookup_failed");
+        return json({ ok: true, profile: data ?? { display_name: "", minecraft_uuid: null, minecraft_name: null, notifications_enabled: true, linked_at: null } });
+      }
+      if (action === "tasks") {
+        const { data, error } = await db.schema("private").from("nexus_tasks")
+          .select("id,title,description,is_done,due_at,created_at")
+          .eq("user_id", user.id).order("created_at", { ascending: false }).limit(100);
+        if (error) return fail(503, "tasks_lookup_failed");
+        return json({ ok: true, tasks: data ?? [] });
+      }
+      const { data: inbox, error: inboxError } = await db.schema("private").from("nexus_app_messages")
+        .select("id,sender_id,recipient_id,body,created_at,read_at")
+        .eq("recipient_id", user.id).order("created_at", { ascending: false }).limit(50);
+      const { data: sent, error: sentError } = await db.schema("private").from("nexus_app_messages")
+        .select("id,sender_id,recipient_id,body,created_at,read_at")
+        .eq("sender_id", user.id).order("created_at", { ascending: false }).limit(50);
+      if (inboxError || sentError) return fail(503, "messages_lookup_failed");
+      await db.schema("private").from("nexus_app_messages").update({ read_at: new Date().toISOString() })
+        .eq("recipient_id", user.id).is("read_at", null);
+      const messages = [...(inbox ?? []), ...(sent ?? [])]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 80);
+      return json({ ok: true, messages });
+    }
+
     if (req.method === "GET" && action === "me") {
       const user = await requireUser(req);
       if (!user) return fail(401, "authentication_required");
@@ -187,15 +218,109 @@ Deno.serve(async (req: Request) => {
         });
       }
 
+      if (action === "link-code") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        const random = new Uint8Array(10);
+        crypto.getRandomValues(random);
+        const code = Array.from(random, b => alphabet[b % alphabet.length]).join("");
+        const { error } = await db.schema("private").from("nexus_link_codes").insert({
+          code, user_id: user.id, expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+        });
+        if (error) return fail(503, "link_code_create_failed");
+        return json({ ok: true, code, expires_in_seconds: 300 });
+      }
+
+      if (action === "link") {
+        if (!await verifyBridge(req, raw, value)) return fail(401, "bridge_signature_invalid");
+        const code = cleanText(value.code, 12).toUpperCase();
+        const playerName = cleanText(value.player, 16);
+        const uuid = cleanText(value.uuid, 36);
+        if (!/^[A-Z0-9]{8,12}$/.test(code)
+            || !/^[A-Za-z0-9_]{3,16}$/.test(playerName)
+            || !/^[0-9a-f-]{36}$/i.test(uuid)) return fail(400, "invalid_link_payload");
+        const { data, error } = await db.rpc("nexus_consume_link_code", {
+          p_code: code, p_player_uuid: uuid, p_player_name: playerName,
+        });
+        if (error) return fail(503, "link_code_consume_failed");
+        return json({ ok: data === true, linked: data === true }, data === true ? 200 : 400);
+      }
+
+      if (action === "profile") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const displayName = cleanText(value.displayName, 32);
+        const notificationsEnabled = value.notificationsEnabled !== false;
+        const { error } = await db.from("nexus_profiles").upsert({
+          user_id: user.id, display_name: displayName, notifications_enabled: notificationsEnabled,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+        if (error) return fail(503, "profile_update_failed");
+        return json({ ok: true });
+      }
+
+      if (action === "tasks") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const operation = cleanText(value.operation, 12);
+        if (operation === "create") {
+          const title = cleanText(value.title, 100);
+          const description = cleanText(value.description, 1000);
+          if (!title) return fail(400, "task_title_required");
+          const { data, error } = await db.schema("private").from("nexus_tasks")
+            .insert({ user_id: user.id, title, description }).select("id,title,description,is_done,due_at,created_at").single();
+          if (error) return fail(503, "task_create_failed");
+          return json({ ok: true, task: data }, 201);
+        }
+        const id = cleanText(value.id, 36);
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400, "invalid_task_id");
+        if (operation === "toggle") {
+          const { data: current, error: readError } = await db.schema("private").from("nexus_tasks")
+            .select("is_done").eq("id", id).eq("user_id", user.id).maybeSingle();
+          if (readError || !current) return fail(404, "task_not_found");
+          const { error } = await db.schema("private").from("nexus_tasks")
+            .update({ is_done: !current.is_done, updated_at: new Date().toISOString() })
+            .eq("id", id).eq("user_id", user.id);
+          if (error) return fail(503, "task_update_failed");
+          return json({ ok: true });
+        }
+        if (operation === "delete") {
+          const { error } = await db.schema("private").from("nexus_tasks").delete().eq("id", id).eq("user_id", user.id);
+          if (error) return fail(503, "task_delete_failed");
+          return json({ ok: true });
+        }
+        return fail(400, "invalid_task_operation");
+      }
+
+      if (action === "messages") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const recipientName = cleanText(value.recipientName, 16);
+        const body = cleanText(value.body, 1000);
+        if (!/^[A-Za-z0-9_]{3,16}$/.test(recipientName) || !body) return fail(400, "invalid_message");
+        const { data: profile, error: profileError } = await db.from("nexus_profiles")
+          .select("user_id").ilike("minecraft_name", recipientName).maybeSingle();
+        if (profileError) return fail(503, "recipient_lookup_failed");
+        if (!profile) return fail(404, "recipient_not_linked");
+        if (profile.user_id === user.id) return fail(400, "cannot_message_self");
+        const { error } = await db.schema("private").from("nexus_app_messages").insert({
+          sender_id: user.id, recipient_id: profile.user_id, body,
+        });
+        if (error) return fail(503, "message_send_failed");
+        return json({ ok: true }, 201);
+      }
+
       if (action === "command") {
         const user = await requireUser(req);
         if (!user) return fail(401, "authentication_required");
         const commandType = cleanText(value.type, 16).toLowerCase();
-        const player = cleanText(value.player, 16);
-        const reason = cleanText(value.reason, 200);
+        const player = commandType === "broadcast" ? "Server" : cleanText(value.player, 16);
+        const reason = commandType === "broadcast" ? cleanText(value.message, 200) : cleanText(value.reason, 200);
         const duration = value.durationSeconds == null ? null : Number(value.durationSeconds);
-        if (!["kick", "ban", "pardon", "mute", "unmute"].includes(commandType)
+        if (!["kick", "ban", "pardon", "mute", "unmute", "broadcast"].includes(commandType)
             || !/^[A-Za-z0-9_]{3,16}$/.test(player)
+            || (commandType === "broadcast" && !reason)
             || (duration !== null && (!Number.isInteger(duration) || duration < 60 || duration > 604800))) {
           return fail(400, "invalid_command");
         }
