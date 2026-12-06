@@ -15,6 +15,7 @@ allowed-actions:
   - pardon
   - mute
   - unmute
+  - broadcast
 
 # Maximum mute duration accepted from the backend.
 max-mute-seconds: 604800
