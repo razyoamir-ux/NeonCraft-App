@@ -508,16 +508,102 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
   }
 }
 
-class FriendsPage extends StatelessWidget {
+class FriendsPage extends StatefulWidget {
   final bool isGuest;
   const FriendsPage({super.key, required this.isGuest});
+  @override State<FriendsPage> createState() => _FriendsPageState();
+}
+
+class _FriendsPageState extends State<FriendsPage> {
+  final playerName = TextEditingController();
+  List<Map<String, dynamic>> friends = [];
+  bool loading = false, sending = false;
+  String? error;
+
+  Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('ورود لازم است');
+    final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final response = get
+      ? await http.get(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'})
+      : await http.post(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {}));
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'خطا');
+    return result;
+  }
+
+  Future<void> refresh() async {
+    if (widget.isGuest) return;
+    setState(() { loading = true; error = null; });
+    try {
+      final result = await request('friends', get: true);
+      friends = (result['friends'] as List? ?? []).cast<Map<String, dynamic>>();
+    } catch (e) { error = e.toString().replaceFirst('Exception: ', ''); }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> addFriend() async {
+    if (playerName.text.trim().isEmpty) return;
+    setState(() => sending = true);
+    try {
+      await request('friends', data: {'operation':'request','playerName':playerName.text.trim()});
+      playerName.clear();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('درخواست دوستی ارسال شد.')));
+      await refresh();
+    } catch (e) {
+      final message = e.toString().contains('incoming_request_exists')
+          ? 'این بازیکن قبلاً برایت درخواست فرستاده؛ درخواست را از فهرست قبول کن.'
+          : e.toString().replaceFirst('Exception: ', '');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      await refresh();
+    }
+    if (mounted) setState(() => sending = false);
+  }
+
+  Future<void> act(Map<String,dynamic> item, String operation) async {
+    try { await request('friends', data: {'operation':operation,'id':item['id']}); await refresh(); }
+    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+  }
+
   @override
-  Widget build(BuildContext context) => SectionPage(
-    icon: Icons.people_outline,
-    title: 'دوستان',
-    subtitle: isGuest ? 'در حالت مهمان فقط بخش عمومی در دسترس است.' : 'دوستان متصل‌شده به Nexus Craft در این بخش نمایش داده می‌شوند.',
-    child: InfoCard(icon: Icons.people_outline, title: 'فهرست دوستان', body: 'برای پیام‌دادن، فعلاً نام ماینکرفتِ حسابی را وارد کن که به Nexus Craft متصل شده باشد.'),
-  );
+  void initState() { super.initState(); refresh(); }
+  @override
+  void dispose() { playerName.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.isGuest) return const SectionPage(icon: Icons.people_outline, title: 'دوستان', subtitle: 'مهمان اجازه مدیریت دوستان را ندارد.', child: InfoCard(icon: Icons.lock, title: 'بخش اعضا', body: 'برای استفاده از سیستم دوستان وارد حساب شو.'));
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Row(children: [const Expanded(child: Text('دوستان', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))), IconButton(onPressed: refresh, icon: const Icon(Icons.refresh))]),
+      const SizedBox(height: 12),
+      GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('افزودن دوست با نام ماینکرفت متصل‌شده', style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        TextField(controller: playerName, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'Minecraft username')),
+        const SizedBox(height: 8),
+        FilledButton(onPressed: sending ? null : addFriend, child: Text(sending ? 'در حال ارسال...' : 'ارسال درخواست دوستی')),
+      ])),
+      const SizedBox(height: 14),
+      if (loading) const Center(child: CircularProgressIndicator()),
+      if (error != null) Text(error!, style: const TextStyle(color: Colors.redAccent)),
+      if (!loading && friends.isEmpty) const InfoCard(icon: Icons.people_outline, title: 'هنوز دوستی نداری', body: 'نام ماینکرفت دوستت را وارد کن تا درخواست دوستی بفرستی.'),
+      ...friends.map((item) {
+        final incoming = item['incoming'] == true && item['status'] == 'pending';
+        final pending = item['status'] == 'pending';
+        return Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassPanel(child: Row(children: [
+          const CircleAvatar(child: Icon(Icons.person)),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(item['display_name']?.toString() ?? 'بازیکن', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(item['minecraft_name']?.toString() ?? '', style: const TextStyle(color: Colors.white60)),
+            Text(incoming ? 'درخواست دریافتی' : pending ? 'در انتظار پاسخ' : 'دوست', style: const TextStyle(color: Color(0xFF8DBBFF), fontSize: 11)),
+          ])),
+          if (incoming) IconButton(onPressed: () => act(item,'accept'), icon: const Icon(Icons.check_circle, color: Colors.greenAccent)),
+          IconButton(onPressed: () => act(item, incoming ? 'reject' : 'remove'), icon: const Icon(Icons.person_remove_outlined, color: Colors.redAccent)),
+        ])));
+      }),
+    ]);
+  }
 }
 
 class MessagesPage extends StatefulWidget {
