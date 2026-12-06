@@ -102,7 +102,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
     }
 
     private void sendHeartbeat() {
-        postSigned("/v1/server/heartbeat", snapshot());
+        postSigned("heartbeat", snapshot());
     }
 
     private void sendEvent(String type, Player player) {
@@ -112,13 +112,13 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
         event.addProperty("uuid", player.getUniqueId().toString());
         event.addProperty("player", player.getName());
         event.addProperty("timestamp", System.currentTimeMillis() / 1000L);
-        postSigned("/v1/server/events", event);
+        postSigned("events", event);
     }
 
-    private void postSigned(String path, JsonObject payload) {
+    private void postSigned(String action, JsonObject payload) {
         if (!isConfigured()) return;
         String body = GSON.toJson(payload);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + path))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=" + action))
                 .timeout(Duration.ofSeconds(12))
                 .header("Content-Type", "application/json")
                 .header("X-Nexus-Server", serverId)
@@ -126,7 +126,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
         http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                .thenAccept(r -> { if (r.statusCode() < 200 || r.statusCode() >= 300) getLogger().warning("Backend returned HTTP " + r.statusCode() + " for " + path); })
+                .thenAccept(r -> { if (r.statusCode() < 200 || r.statusCode() >= 300) getLogger().warning("Backend returned HTTP " + r.statusCode() + " for action=" + action); })
                 .exceptionally(ex -> { getLogger().warning("Backend request failed: " + ex.getClass().getSimpleName()); return null; });
     }
 
@@ -136,7 +136,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener {
         payload.addProperty("serverId", serverId);
         payload.addProperty("timestamp", System.currentTimeMillis() / 1000L);
         String body = GSON.toJson(payload);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "/v1/server/commands/poll"))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=poll"))
                 .timeout(Duration.ofSeconds(12))
                 .header("Content-Type", "application/json")
                 .header("X-Nexus-Server", serverId)
