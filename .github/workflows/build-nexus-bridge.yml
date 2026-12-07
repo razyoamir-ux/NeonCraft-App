@@ -6,7 +6,7 @@ on:
     paths:
       - "nexus-bridge/**"
       - ".github/workflows/build-nexus-bridge.yml"
-    branches: [main]
+    branches: [main, feature/owner-control-0.5.0]
 
 jobs:
   build:
@@ -30,5 +30,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NexusBridge-Paper-26.2
-          path: nexus-bridge/build/libs/nexus-bridge-0.4.1.jar
+          path: nexus-bridge/build/libs/nexus-bridge-0.5.0.jar
           if-no-files-found: error
