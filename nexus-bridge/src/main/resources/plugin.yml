@@ -1,5 +1,5 @@
 name: NexusBridge
-version: 0.4.1
+version: 0.5.0
 main: ir.tgmc.nexuscraft.bridge.NexusBridgePlugin
 api-version: '26.2'
 softdepend: [LuckPerms]
