@@ -7,6 +7,7 @@ grant usage on schema private to service_role;
 
 create table if not exists public.nexus_server_status (
   server_id text primary key,
+  server_name text not null default '§1Nexuscraft',
   is_online boolean not null default false,
   online_players integer not null default 0 check (online_players >= 0),
   max_players integer not null default 0 check (max_players >= 0),
@@ -15,6 +16,7 @@ create table if not exists public.nexus_server_status (
   player_names jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now()
 );
+alter table public.nexus_server_status add column if not exists server_name text not null default '§1Nexuscraft';
 alter table public.nexus_server_status enable row level security;
 drop policy if exists "Public can read Nexus server status" on public.nexus_server_status;
 create policy "Public can read Nexus server status"
@@ -50,7 +52,7 @@ grant all on private.nexus_user_roles to service_role;
 create table if not exists private.nexus_control_commands (
   id uuid primary key default gen_random_uuid(),
   server_id text not null,
-  command_type text not null check (command_type in ('kick','ban','pardon','mute','unmute','broadcast')),
+  command_type text not null check (command_type in ('kick','ban','pardon','mute','unmute','broadcast','console')),
   player_name text not null check (player_name ~ '^[A-Za-z0-9_]{3,16}$'),
   reason text not null default '' check (char_length(reason) <= 200),
   duration_seconds integer check (duration_seconds is null or duration_seconds between 60 and 604800),
@@ -129,16 +131,19 @@ begin
   select r.role into actor_role from private.nexus_user_roles r
   where r.user_id = p_actor_id and r.active = true;
   if actor_role is null then raise exception 'not_authorized' using errcode = '42501'; end if;
-  if p_command_type not in ('kick','ban','pardon','mute','unmute') then
+  if p_command_type not in ('kick','ban','pardon','mute','unmute','broadcast','console') then
     raise exception 'invalid_command' using errcode = '22023';
   end if;
   if actor_role = 'staff' and p_command_type not in ('kick','mute','unmute') then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
-  if actor_role not in ('staff','admin','owner') then
+  if p_command_type in ('ban','pardon','broadcast') and actor_role not in ('admin','owner') then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
-  if p_command_type in ('ban','pardon','broadcast') and actor_role not in ('admin','owner') then
+  if p_command_type = 'console' and actor_role <> 'owner' then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+  if actor_role not in ('staff','admin','owner') then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
   insert into private.nexus_control_commands
