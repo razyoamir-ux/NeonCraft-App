@@ -1,4 +1,4 @@
-# NexusBridge 0.4.0 (Paper 26.2)
+# NexusBridge 0.4.1 (Paper 26.2)
 
 NexusBridge is the server-side connector for Nexus Craft Controller.
 
@@ -18,6 +18,8 @@ NexusBridge is the server-side connector for Nexus Craft Controller.
 - Rejects command responses without a valid HMAC-SHA256 signature.
 
 Target: Paper 26.2, Java 25. The Paper API is a compile-only dependency and Gson is shaded into the plugin JAR.
+
+The configured `display-name` value in `config.yml` supports Minecraft legacy color codes such as `§1` and is sent with each heartbeat for the app's Server Info title.
 
 ## Backend routes
 
