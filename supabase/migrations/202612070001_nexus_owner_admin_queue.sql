@@ -47,6 +47,8 @@ returns table(id uuid,operation text,payload jsonb)
 language plpgsql security definer set search_path = ''
 as $$
 begin
+ update private.nexus_admin_commands set status='expired'
+  where status in ('pending','claimed') and expires_at<=now();
  return query
  with picked as (
    select c.id from private.nexus_admin_commands c
