@@ -86,6 +86,41 @@ class SetupNotice extends StatelessWidget {
   );
 }
 
+class AnimatedBrandMark extends StatefulWidget {
+  final double size;
+  const AnimatedBrandMark({super.key, this.size = 56});
+  @override
+  State<AnimatedBrandMark> createState() => _AnimatedBrandMarkState();
+}
+
+class _AnimatedBrandMarkState extends State<AnimatedBrandMark> with SingleTickerProviderStateMixin {
+  late final AnimationController controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: controller,
+    builder: (context, child) => Transform.scale(
+      scale: .94 + controller.value * .08,
+      child: Container(
+        width: widget.size + 16,
+        height: widget.size + 16,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: electricBlue.withValues(alpha: .08 + controller.value * .08),
+          boxShadow: [BoxShadow(color: electricBlue.withValues(alpha: .10 + controller.value * .16), blurRadius: 18 + controller.value * 10)],
+        ),
+        child: Icon(Icons.hub_rounded, size: widget.size, color: electricBlue),
+      ),
+    ),
+  );
+}
+
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key});
   @override State<AuthPage> createState() => _AuthPageState();
@@ -134,7 +169,7 @@ class _AuthPageState extends State<AuthPage> {
       child: SafeArea(child: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(22), child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Icon(Icons.hub_rounded, size: 58, color: Color(0xFF7DB5FF)),
+          const Center(child: AnimatedBrandMark(size: 58)),
           const SizedBox(height: 12),
           const Text('NEXUS CRAFT', textAlign: TextAlign.center, style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: 2)),
           const Text('CONTROLLER', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF9FC7FF), letterSpacing: 4)),
@@ -436,7 +471,7 @@ class DashboardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
     Row(children: [
-      const Icon(Icons.hub_rounded, color: electricBlue, size: 32),
+      const AnimatedBrandMark(size: 30),
       const SizedBox(width: 10),
       const Expanded(child: Text('NEXUS CRAFT', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1.4))),
       if (isGuest) const GuestTag(),
@@ -641,7 +676,7 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
         const SizedBox(width: 10),
         Expanded(child: RichText(
           text: minecraftFormattedSpan('Nexuscraft',
-            baseStyle: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Colors.white)),
+            baseStyle: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Color(0xFF102A4C))),
         )),
         IconButton(onPressed: loading ? null : refresh, tooltip: 'تازه‌سازی', icon: const Icon(Icons.refresh)),
       ]),
@@ -1115,7 +1150,7 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: Color(0xFF102A4C),
+      color: Colors.white,
       borderRadius: BorderRadius.circular(24),
       border: Border.all(color: const Color(0xFFDCE8F8)),
       boxShadow: [BoxShadow(color: const Color(0xFF174A8B).withValues(alpha: .08), blurRadius: 22, offset: const Offset(0, 8))],
