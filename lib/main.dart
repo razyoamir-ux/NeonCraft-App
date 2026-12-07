@@ -364,8 +364,64 @@ class ManagementPage extends StatefulWidget {
 class _ManagementPageState extends State<ManagementPage> {
   final player = TextEditingController();
   final reason = TextEditingController();
+  final rankPlayer = TextEditingController();
+  final rankNote = TextEditingController();
+  List<Map<String, dynamic>> ranks = [];
+  String? selectedRank;
+  bool ranksLoading = false, rankBusy = false;
   String action = 'kick';
   bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.role == 'admin' || widget.role == 'owner') loadRanks();
+  }
+
+  Future<void> loadRanks() async {
+    setState(() => ranksLoading = true);
+    try {
+      final response = await http.get(
+        Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=rank-catalog'),
+        headers: {'apikey': supabaseAnonKey},
+      ).timeout(const Duration(seconds: 15));
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && data['ok'] == true) {
+        ranks = (data['ranks'] as List? ?? []).cast<Map<String, dynamic>>();
+        selectedRank ??= ranks.isNotEmpty ? ranks.first['rank_key']?.toString() : null;
+      }
+    } catch (_) {}
+    if (mounted) setState(() => ranksLoading = false);
+  }
+
+  Future<void> changeRank(bool revoke) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null || rankPlayer.text.trim().isEmpty || selectedRank == null) return;
+    setState(() => rankBusy = true);
+    try {
+      final response = await http.post(
+        Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=${revoke ? 'rank-revoke' : 'rank-assign'}'),
+        headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'playerName': rankPlayer.text.trim(),
+          'rankKey': selectedRank,
+          if (revoke) 'reason': rankNote.text.trim() else 'note': rankNote.text.trim(),
+        }),
+      ).timeout(const Duration(seconds: 15));
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300 && data['ok'] == true) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(revoke ? 'رتبه از بازیکن برداشته شد.' : 'رتبه برای بازیکن ثبت شد.')));
+        rankPlayer.clear();
+        rankNote.clear();
+      } else {
+        final msg = response.statusCode == 403 ? 'دسترسی لازم را نداری.' : data['error']?.toString() ?? 'عملیات رتبه انجام نشد.';
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ارتباط با سرویس رتبه برقرار نشد.')));
+    }
+    if (mounted) setState(() => rankBusy = false);
+  }
 
   List<String> get actions => widget.role == 'staff'
       ? ['kick', 'mute', 'unmute']
@@ -434,7 +490,7 @@ class _ManagementPageState extends State<ManagementPage> {
   }
 
   @override
-  void dispose() { player.dispose(); reason.dispose(); super.dispose(); }
+  void dispose() { player.dispose(); reason.dispose(); rankPlayer.dispose(); rankNote.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -469,6 +525,34 @@ class _ManagementPageState extends State<ManagementPage> {
           label: Text(busy ? 'در حال ارسال...' : 'ارسال فرمان'),
         ),
       ])),
+      if (widget.role == 'admin' || widget.role == 'owner') ...[
+        const SizedBox(height: 18),
+        const Text('مدیریت رتبه‌ها', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (ranksLoading) const Center(child: CircularProgressIndicator()),
+          if (!ranksLoading && ranks.isEmpty) const Text('فهرست رتبه‌ها در دسترس نیست؛ دوباره بارگذاری کن.', style: TextStyle(color: Color(0xFF536782))),
+          if (ranks.isNotEmpty) DropdownButtonFormField<String>(
+            value: selectedRank,
+            decoration: const InputDecoration(labelText: 'رتبه'),
+            items: ranks.map((r) => DropdownMenuItem<String>(
+              value: r['rank_key']?.toString(),
+              child: Text(r['display_name']?.toString() ?? r['rank_key']?.toString() ?? ''),
+            )).toList(),
+            onChanged: rankBusy ? null : (v) => setState(() => selectedRank = v),
+          ),
+          const SizedBox(height: 10),
+          TextField(controller: rankPlayer, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'نام بازیکن لینک‌شده')),
+          const SizedBox(height: 10),
+          TextField(controller: rankNote, maxLength: 300, decoration: const InputDecoration(labelText: 'یادداشت یا دلیل (اختیاری)')),
+          Row(children: [
+            Expanded(child: FilledButton(onPressed: rankBusy ? null : () => changeRank(false), child: Text(rankBusy ? 'لطفاً صبر کن...' : 'اعطای رتبه'))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton(onPressed: rankBusy ? null : () => changeRank(true), child: const Text('لغو رتبه'))),
+          ]),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: ranksLoading ? null : loadRanks, icon: const Icon(Icons.refresh), label: const Text('تازه‌سازی رتبه‌ها'))),
+        ])),
+      ],
       const SizedBox(height: 14),
       const Text('فرمان‌ها ابتدا در صف امن ثبت و سپس توسط NexusBridge اجرا می‌شوند. اجرای فرمان کنسول فقط برای نقش مالک فعال است و در گزارش عملیات ثبت می‌شود.', style: TextStyle(color: Color(0xFF536782), height: 1.6)),
     ],
