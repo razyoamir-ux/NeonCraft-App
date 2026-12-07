@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import net.luckperms.api.LuckPerms;
 import net.luckperms.api.LuckPermsProvider;
 import net.luckperms.api.node.NodeType;
+import net.luckperms.api.node.Node;
 import net.luckperms.api.node.types.InheritanceNode;
 import com.google.gson.JsonParser;
 import org.bukkit.BanList;
@@ -58,6 +59,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     private long maxMuteSeconds;
     private LuckPerms luckPerms;
     private final AtomicBoolean rankSyncRunning = new AtomicBoolean(false);
+    private final AtomicBoolean adminPollRunning = new AtomicBoolean(false);
+    private ServerFileManager fileManager;
 
     @Override
     public void onEnable() {
@@ -65,6 +68,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         endpoint = getConfig().getString("endpoint", "").replaceAll("/+$", "");
         serverId = getConfig().getString("server-id", "");
         serverDisplayName = getConfig().getString("display-name", "§1Nexuscraft");
+        try { fileManager = new ServerFileManager(getDataFolder().toPath().getParent().getParent()); }
+        catch (Exception ex) { getLogger().severe("Server file manager unavailable: " + ex.getClass().getSimpleName()); }
         secret = loadEmbeddedSecret();
         if (secret.isBlank() || secret.startsWith("@NEXUS_BUILD_SECRET@") || secret.startsWith("CHANGE-ME")) {
             secret = getConfig().getString("shared-secret", "");
@@ -99,6 +104,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         long pollTicks = Math.max(20, getConfig().getLong("command-poll-seconds", 3) * 20);
         Bukkit.getScheduler().runTaskTimer(this, this::sendHeartbeat, 20L, heartbeatTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollCommands, 40L, pollTicks);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdminCommands, 60L, pollTicks);
     }
 
 
@@ -307,6 +313,102 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
                     }
                 })
                 .exceptionally(ex -> { getLogger().warning("Command poll failed: " + ex.getClass().getSimpleName()); return null; });
+    }
+
+    private void pollAdminCommands() {
+        if (!isConfigured() || !adminPollRunning.compareAndSet(false, true)) return;
+        JsonObject payload = new JsonObject();
+        payload.addProperty("serverId", serverId);
+        payload.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+        String body = GSON.toJson(payload);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=admin-poll"))
+                .timeout(Duration.ofSeconds(12))
+                .header("Content-Type", "application/json")
+                .header("X-Nexus-Server", serverId)
+                .header("X-Nexus-Signature", hmac(body))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenAccept(response -> {
+            if (response.statusCode() != 200) return;
+            String signature = response.headers().firstValue("X-Nexus-Signature").orElse("");
+            if (!constantTimeEquals(hmac(response.body()), signature)) {
+                getLogger().warning("Rejected unsigned owner-admin queue response.");
+                return;
+            }
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            if (!root.has("commands") || !root.get("commands").isJsonArray()) return;
+            for (var item : root.getAsJsonArray("commands")) {
+                if (!item.isJsonObject()) continue;
+                JsonObject command = item.getAsJsonObject();
+                String id = string(command, "id");
+                if (id.isBlank() || !processedCommandIds.add("admin:" + id)) continue;
+                Bukkit.getScheduler().runTask(this, () -> {
+                    JsonObject result = new JsonObject();
+                    boolean success = executeAdminCommand(command, result);
+                    JsonObject completion = new JsonObject();
+                    completion.addProperty("serverId", serverId);
+                    completion.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+                    completion.addProperty("commandId", id);
+                    completion.addProperty("success", success);
+                    completion.add("result", result);
+                    postSigned("admin-complete", completion);
+                });
+            }
+        }).exceptionally(ex -> {
+            getLogger().warning("Owner-admin poll failed: " + ex.getClass().getSimpleName());
+            return null;
+        }).whenComplete((ignored, error) -> adminPollRunning.set(false));
+    }
+
+    private boolean executeAdminCommand(JsonObject command, JsonObject result) {
+        String operation = string(command, "operation");
+        JsonObject payload = command.has("payload") && command.get("payload").isJsonObject()
+                ? command.getAsJsonObject("payload") : new JsonObject();
+        try {
+            switch (operation) {
+                case "file_list" -> {
+                    if (fileManager == null) throw new IllegalStateException("file_manager_unavailable");
+                    result.add("data", fileManager.list(string(payload, "path")));
+                }
+                case "file_read" -> {
+                    if (fileManager == null) throw new IllegalStateException("file_manager_unavailable");
+                    result.add("data", fileManager.read(string(payload, "path")));
+                }
+                case "file_write" -> {
+                    if (fileManager == null) throw new IllegalStateException("file_manager_unavailable");
+                    result.add("data", fileManager.write(string(payload, "path"), string(payload, "content")));
+                }
+                case "file_delete" -> {
+                    if (fileManager == null) throw new IllegalStateException("file_manager_unavailable");
+                    result.add("data", fileManager.delete(string(payload, "path")));
+                }
+                case "permission_toggle" -> {
+                    if (luckPerms == null) throw new IllegalStateException("luckperms_unavailable");
+                    String groupName = string(payload, "group").toLowerCase(Locale.ROOT);
+                    String permission = string(payload, "permission").toLowerCase(Locale.ROOT);
+                    if (!groupName.matches("nexus_[a-z0-9_]{2,40}")
+                            || !permission.matches("[a-z0-9_.-]{1,120}") || !payload.has("enabled")) {
+                        throw new IllegalArgumentException("invalid_permission_request");
+                    }
+                    boolean enabled = payload.get("enabled").getAsBoolean();
+                    var optional = luckPerms.getGroupManager().loadGroup(groupName).join();
+                    var group = optional.orElseThrow(() -> new IllegalStateException("managed_group_not_found"));
+                    group.data().clear(NodeType.PERMISSION.predicate(node -> node.getKey().equals(permission)));
+                    group.data().add(Node.builder(permission).value(enabled).build());
+                    luckPerms.getGroupManager().saveGroup(group).join();
+                    result.addProperty("group", groupName);
+                    result.addProperty("permission", permission);
+                    result.addProperty("enabled", enabled);
+                }
+                default -> throw new IllegalArgumentException("unsupported_admin_operation");
+            }
+            result.addProperty("ok", true);
+            return true;
+        } catch (Exception ex) {
+            result.addProperty("ok", false);
+            result.addProperty("error", ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+            getLogger().warning("Owner admin operation failed: " + operation + " (" + ex.getClass().getSimpleName() + ")");
+            return false;
+        }
     }
 
     private boolean executeCommand(JsonObject cmd) {
