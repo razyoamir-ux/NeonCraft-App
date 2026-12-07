@@ -369,7 +369,7 @@ class _ManagementPageState extends State<ManagementPage> {
 
   List<String> get actions => widget.role == 'staff'
       ? ['kick', 'mute', 'unmute']
-      : ['kick', 'ban', 'pardon', 'mute', 'unmute', 'broadcast'];
+      : ['kick', 'ban', 'pardon', 'mute', 'unmute', 'broadcast', if (widget.role == 'owner') 'console'];
 
   String label(String value) => switch (value) {
     'kick' => 'اخراج بازیکن',
@@ -378,12 +378,21 @@ class _ManagementPageState extends State<ManagementPage> {
     'mute' => 'ساکت کردن',
     'unmute' => 'رفع سکوت',
     'broadcast' => 'ارسال پیام در چت سرور',
+    'console' => 'فرمان کنسول سرور (فقط مالک)',
     _ => value,
   };
 
   Future<void> submit() async {
     final session = Supabase.instance.client.auth.currentSession;
-    if (session == null || player.text.trim().isEmpty) return;
+    if (session == null || (action != 'broadcast' && action != 'console' && player.text.trim().isEmpty)) return;
+    if (action == 'console') {
+      final approved = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+        title: const Text('اجرای فرمان مالک'),
+        content: const Text('این فرمان با دسترسی کنسول اجرا می‌شود و می‌تواند تنظیمات یا داده‌های سرور را تغییر دهد. فقط فرمانی را وارد کن که از نتیجه آن مطمئنی.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('لغو')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأیید و اجرا'))],
+      ));
+      if (approved != true) return;
+    }
     setState(() => busy = true);
     try {
       final response = await http.post(
@@ -395,9 +404,10 @@ class _ManagementPageState extends State<ManagementPage> {
         },
         body: jsonEncode({
           'type': action,
-          'player': action == 'broadcast' ? 'Server' : player.text.trim(),
-          'reason': action == 'broadcast' ? reason.text.trim() : reason.text.trim(),
+          'player': (action == 'broadcast' || action == 'console') ? 'Server' : player.text.trim(),
+          'reason': reason.text.trim(),
           if (action == 'broadcast') 'message': reason.text.trim(),
+          if (action == 'console') 'command': reason.text.trim(),
           if (action == 'mute') 'durationSeconds': 3600,
         }),
       ).timeout(const Duration(seconds: 15));
@@ -446,12 +456,12 @@ class _ManagementPageState extends State<ManagementPage> {
           onChanged: busy ? null : (value) => setState(() => action = value ?? actions.first),
         ),
         const SizedBox(height: 12),
-        if (action != 'broadcast') ...[
+        if (action != 'broadcast' && action != 'console') ...[
           TextField(controller: player, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'نام بازیکن')),
           const SizedBox(height: 12),
         ],
-        TextField(controller: reason, maxLength: 200, maxLines: action == 'broadcast' ? 3 : 1,
-          decoration: InputDecoration(labelText: action == 'broadcast' ? 'متن پیام عمومی' : 'دلیل (اختیاری)')),
+        TextField(controller: reason, maxLength: 200, maxLines: (action == 'broadcast' || action == 'console') ? 3 : 1,
+          decoration: InputDecoration(labelText: action == 'broadcast' ? 'متن پیام عمومی' : action == 'console' ? 'فرمان کنسول (با یا بدون /)' : 'دلیل (اختیاری)')),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: busy ? null : submit,
@@ -460,7 +470,7 @@ class _ManagementPageState extends State<ManagementPage> {
         ),
       ])),
       const SizedBox(height: 14),
-      const Text('فرمان‌ها ابتدا در صف امن ثبت می‌شوند و فقط پس از اتصال افزونه NexusBridge روی سرور اجرا خواهند شد.', style: TextStyle(color: Color(0xFF536782), height: 1.6)),
+      const Text('فرمان‌ها ابتدا در صف امن ثبت و سپس توسط NexusBridge اجرا می‌شوند. اجرای فرمان کنسول فقط برای نقش مالک فعال است و در گزارش عملیات ثبت می‌شود.', style: TextStyle(color: Color(0xFF536782), height: 1.6)),
     ],
   );
 }
