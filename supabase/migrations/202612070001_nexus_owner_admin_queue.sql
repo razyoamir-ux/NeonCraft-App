@@ -26,7 +26,7 @@ declare actor_role text; command_id uuid;
 begin
   select r.role into actor_role from private.nexus_user_roles r
    where r.user_id=p_actor_id and r.active=true;
-  if actor_role <> 'owner' then raise exception 'not_authorized' using errcode='42501'; end if;
+  if actor_role is distinct from 'owner' then raise exception 'not_authorized' using errcode='42501'; end if;
   if p_operation not in ('file_list','file_read','file_write','file_delete','permission_toggle') then
     raise exception 'invalid_operation' using errcode='22023';
   end if;
