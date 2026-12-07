@@ -323,6 +323,49 @@ Deno.serve(async (req: Request) => {
         return fail(400, "invalid_friend_operation");
       }
 
+      if (action === "friend-request" || action === "player-message") {
+        if (!await verifyBridge(req, raw, value)) return fail(401, "bridge_signature_invalid");
+        const senderUuid = cleanText(value.uuid, 36);
+        const senderName = cleanText(value.player, 16);
+        const targetName = cleanText(value.target, 16);
+        if (!/^[0-9a-f-]{36}$/i.test(senderUuid)
+            || !/^[A-Za-z0-9_]{3,16}$/.test(senderName)
+            || !/^[A-Za-z0-9_]{3,16}$/.test(targetName)) return fail(400, "invalid_player_link");
+        const { data: sender, error: senderError } = await db.from("nexus_profiles")
+          .select("user_id,minecraft_name").eq("minecraft_uuid", senderUuid).maybeSingle();
+        if (senderError) return fail(503, "sender_lookup_failed");
+        if (!sender || sender.minecraft_name?.toLowerCase() !== senderName.toLowerCase()) {
+          return fail(403, "sender_not_linked");
+        }
+        const { data: target, error: targetError } = await db.from("nexus_profiles")
+          .select("user_id,minecraft_name").ilike("minecraft_name", targetName).maybeSingle();
+        if (targetError) return fail(503, "target_lookup_failed");
+        if (!target) return fail(404, "target_not_linked");
+        if (target.user_id === sender.user_id) return fail(400, "cannot_target_self");
+
+        if (action === "friend-request") {
+          const { data: existing, error: existingError } = await db.from("nexus_friendships")
+            .select("id,status,requester_id,addressee_id")
+            .or(`and(requester_id.eq.${sender.user_id},addressee_id.eq.${target.user_id}),and(requester_id.eq.${target.user_id},addressee_id.eq.${sender.user_id})`)
+            .maybeSingle();
+          if (existingError) return fail(503, "friend_check_failed");
+          if (existing) return fail(409, "friend_request_exists");
+          const { error } = await db.from("nexus_friendships").insert({
+            requester_id: sender.user_id, addressee_id: target.user_id,
+          });
+          if (error) return fail(503, "friend_request_failed");
+          return json({ ok: true, request_sent: true }, 201);
+        }
+
+        const message = cleanText(value.message, 1000);
+        if (!message) return fail(400, "message_required");
+        const { error } = await db.from("nexus_app_messages").insert({
+          sender_id: sender.user_id, recipient_id: target.user_id, body: message,
+        });
+        if (error) return fail(503, "message_send_failed");
+        return json({ ok: true, message_sent: true }, 201);
+      }
+
       if (action === "link-code") {
         const user = await requireUser(req);
         if (!user) return fail(401, "authentication_required");
