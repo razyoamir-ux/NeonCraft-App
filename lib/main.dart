@@ -553,6 +553,7 @@ class _ManagementPageState extends State<ManagementPage> {
           Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: ranksLoading ? null : loadRanks, icon: const Icon(Icons.refresh), label: const Text('تازه‌سازی رتبه‌ها'))),
         ])),
       ],
+      if (widget.role == 'owner') ...[const SizedBox(height: 22), const OwnerControlPanel()],
       const SizedBox(height: 14),
       const Text('فرمان‌ها ابتدا در صف امن ثبت و سپس توسط NexusBridge اجرا می‌شوند. اجرای فرمان کنسول فقط برای نقش مالک فعال است و در گزارش عملیات ثبت می‌شود.', style: TextStyle(color: Color(0xFF536782), height: 1.6)),
     ],
@@ -1254,4 +1255,125 @@ class GlassPanel extends StatelessWidget {
     ),
     child: child,
   );
+}
+
+class OwnerControlPanel extends StatefulWidget {
+  const OwnerControlPanel({super.key});
+  @override State<OwnerControlPanel> createState() => _OwnerControlPanelState();
+}
+class _OwnerControlPanelState extends State<OwnerControlPanel> {
+  final path = TextEditingController(), content = TextEditingController();
+  final group = TextEditingController(text: 'nexus_member'), permission = TextEditingController();
+  String currentPath = '',? editingPath, message;
+  List<Map<String,dynamic>> entries = [];
+  bool loading = false, saving = false, enabled = true;
+
+  Future<Map<String,dynamic>> request(String action,{Map<String,dynamic>? body,String? commandId}) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if(session==null) throw Exception('Sign in required');
+    final suffix = commandId == null ? '' : '&id=$commandId';
+    final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action$suffix');
+    final response = body == null
+      ? await http.get(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}'})
+      : await http.post(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}','Content-Type':'application/json'},body:jsonEncode(body));
+    final data=jsonDecode(response.body) as Map<String,dynamic>;
+    if(response.statusCode<200||response.statusCode>=300) throw Exception(data['error']?.toString()??'Request failed');
+    return data;
+  }
+  Future<Map<String,dynamic>> runOp(String operation,Map<String,dynamic> payload) async {
+    final queued=await request('owner-admin',body:{'operation':operation,'payload':payload});
+    final id=queued['command_id']?.toString();
+    if(id==null||id.isEmpty) throw Exception('Queue failed');
+    for(var i=0;i<35;i++){
+      await Future.delayed(const Duration(seconds:2));
+      final status=await request('owner-admin-status',commandId:id);
+      final cmd=status['command'] as Map<String,dynamic>???{};
+      if(cmd['status']=='completed'){
+        final result=cmd['result'] as Map<String,dynamic>? ?? {};
+        if(result['ok']!=true) throw Exception(result['error']?.toString()??'Operation failed');
+        return result;
+      }
+      if(cmd['status']=='failed'||cmd['status']=='expired') throw Exception('Operation ${cmd['status']}');
+    }
+    throw Exception('Still pending; refresh to check status');
+  }
+  Future<void> loadFiles([String? next]) async {
+    setState(()=>loading=true);
+    try{
+      final result=await runOp('file_list',{'path':next??currentPath});
+      final data=result['data'] as Map<String,dynamic>???{};
+      entries=(data['entries'] as List? ?? []).cast<Map<String,dynamic>>();
+      currentPath=data['path']?.toString()??'';
+      path.text=currentPath; message=null;
+    }catch(e){message=e.toString().replaceFirst('Exception: ','');}
+    if(mounted)setState(()=>loading=false);
+  }
+  Future<void> openFile(String file) async {
+    setState(()=>loading=true);
+    try{
+      final result=await runOp('file_read',{'path':file});
+      final data=result['data'] as Map<String,dynamic>???{};
+      editingPath=data['path']?.toString()??file;
+      content.text=data['content']?.toString()??''; message=null;
+    }catch(e){message=e.toString().replaceFirst('Exception: ','');}
+    if(mounted)setState(()=>loading=false);
+  }
+  Future<void> saveFile() async {
+    if(editingPath==null)return;
+    setState(()=>saving=true);
+    try{await runOp('file_write',{'path':editingPath,'content':content.text});message='Saved. Existing file backup created.';await loadFiles();}
+    catch(e){message=e.toString().replaceFirst('Exception: ','');}
+    if(mounted)setState(()=>saving=false);
+  }
+  Future<void> deleteFile(String file) async {
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Delete file?'),content:Text('Delete $file? A backup will be created.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Delete'))]));
+    if(ok!=true)return;
+    setState(()=>loading=true);
+    try{await runOp('file_delete',{'path':file});message='Deleted; backup created.';if(editingPath==file){editingPath=null;content.clear();}await loadFiles();}
+    catch(e){message=e.toString().replaceFirst('Exception: ','');}
+    if(mounted)setState(()=>loading=false);
+  }
+  Future<void> applyPermission() async {
+    setState(()=>saving=true);
+    try{
+      await runOp('permission_toggle',{'group':group.text.trim(),'permission':permission.text.trim(),'enabled':enabled});
+      message='Permission updated on server.';
+    }catch(e){message=e.toString().replaceFirst('Exception: ','');}
+    if(mounted)setState(()=>saving=false);
+  }
+  @override void initState(){super.initState();loadFiles('');}
+  @override void dispose(){path.dispose();content.dispose();group.dispose();permission.dispose();super.dispose();}
+  @override Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    const Text('OWNER CONTROL CENTER',style:TextStyle(fontSize:20,fontWeight:FontWeight.w900,letterSpacing:1)),
+    const Text('Live server files and LuckPerms permissions.',style:TextStyle(color:Color(0xFF536782))),
+    const SizedBox(height:12),
+    GlassPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const Text('FILE MANAGER',style:TextStyle(fontWeight:FontWeight.w900)),
+      Row(children:[Expanded(child:TextField(controller:path,textDirection:TextDirection.ltr,decoration:const InputDecoration(labelText:'Server-relative path'))),IconButton(onPressed:loading?null:()=>loadFiles(path.text.trim()),icon:const Icon(Icons.refresh))]),
+      if(currentPath.isNotEmpty)TextButton.icon(onPressed:()=>loadFiles(currentPath.split('/')..removeLast()..join('/')),icon:const Icon(Icons.arrow_upward),label:const Text('Parent folder')),
+      if(loading)const LinearProgressIndicator(),
+      ...entries.map((e){
+        final name=e['name']?.toString()??'', full=currentPath.isEmpty?name:'$currentPath/$name', dir=e['directory']==true;
+        return ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Icon(dir?Icons.folder:Icons.description,color:electricBlue),title:Text(name),subtitle:Text(dir?'Folder':'${e['size']??0} bytes'),onTap:loading?null:()=>dir?loadFiles(full):openFile(full),trailing:dir?const Icon(Icons.chevron_right):IconButton(onPressed:()=>deleteFile(full),icon:const Icon(Icons.delete_outline,color:Colors.redAccent)));
+      }),
+      if(entries.isEmpty&&!loading)const Text('Empty folder or unavailable.'),
+      if(editingPath!=null)...[
+        Text('EDIT: $editingPath',style:const TextStyle(fontWeight:FontWeight.bold)),
+        TextField(controller:content,minLines:7,maxLines:14,textDirection:TextDirection.ltr,style:const TextStyle(fontFamily:'monospace'),decoration:const InputDecoration(border:OutlineInputBorder())),
+        FilledButton.icon(onPressed:saving?null:saveFile,icon:const Icon(Icons.save),label:Text(saving?'Saving...':'Save file')),
+      ]
+    ])),
+    const SizedBox(height:12),
+    GlassPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const Text('PERMISSION MANAGER',style:TextStyle(fontWeight:FontWeight.w900)),
+      TextField(controller:group,textDirection:TextDirection.ltr,decoration:const InputDecoration(labelText:'Managed group (nexus_...)')),
+      TextField(controller:permission,textDirection:TextDirection.ltr,decoration:const InputDecoration(labelText:'Permission node')),
+      SwitchListTile(contentPadding:EdgeInsets.zero,value:enabled,onChanged:saving?null:(v)=>setState(()=>enabled=v),title:Text(enabled?'ON — Granted':'OFF — Denied')),
+      FilledButton(onPressed:saving?null:applyPermission,child:Text(saving?'Applying...':'Apply permission')),
+      const Text('Only reserved nexus_* groups are managed.',style:TextStyle(fontSize:12,color:Color(0xFF536782))),
+    ])),
+    if(message!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(message!,style:const TextStyle(color:Color(0xFF8DBBFF)))),
+  ]);
 }
