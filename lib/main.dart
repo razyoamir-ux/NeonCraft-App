@@ -1264,7 +1264,7 @@ class OwnerControlPanel extends StatefulWidget {
 class _OwnerControlPanelState extends State<OwnerControlPanel> {
   final path = TextEditingController(), content = TextEditingController();
   final group = TextEditingController(text: 'nexus_member'), permission = TextEditingController();
-  String currentPath = '', message; String? editingPath;
+  String currentPath = ''; String? message, editingPath;
   List<Map<String,dynamic>> entries = [];
   bool loading = false, saving = false, enabled = true;
 
@@ -1301,7 +1301,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
     setState(()=>loading=true);
     try{
       final result=await runOp('file_list',{'path':next??currentPath});
-      final data=result['data'] as Map<String,dynamic>???{};
+      final data=result['data'] as Map<String,dynamic>? ?? {};
       entries=(data['entries'] as List? ?? []).cast<Map<String,dynamic>>();
       currentPath=data['path']?.toString()??'';
       path.text=currentPath; message=null;
@@ -1312,7 +1312,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
     setState(()=>loading=true);
     try{
       final result=await runOp('file_read',{'path':file});
-      final data=result['data'] as Map<String,dynamic>???{};
+      final data=result['data'] as Map<String,dynamic>? ?? {};
       editingPath=data['path']?.toString()??file;
       content.text=data['content']?.toString()??''; message=null;
     }catch(e){message=e.toString().replaceFirst('Exception: ','');}
