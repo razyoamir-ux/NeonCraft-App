@@ -7,10 +7,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-const navy = Color(0xFF071A46);
-const deepBlue = Color(0xFF123B83);
-const electricBlue = Color(0xFF398BFF);
-const panelBlue = Color(0xFF102D65);
+const navy = Color(0xFFF3F7FF);
+const deepBlue = Color(0xFF2D75D7);
+const electricBlue = Color(0xFF1769D2);
+const panelBlue = Color(0xFFFFFFFF);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,15 +38,15 @@ class NexusCraftApp extends StatelessWidget {
     title: 'Nexus Craft Controller',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       scaffoldBackgroundColor: navy,
-      colorScheme: ColorScheme.fromSeed(seedColor: electricBlue, brightness: Brightness.dark, surface: panelBlue),
+      colorScheme: ColorScheme.fromSeed(seedColor: electricBlue, brightness: Brightness.light, surface: panelBlue),
       useMaterial3: true,
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white.withValues(alpha: .07),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withValues(alpha: .12))),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withValues(alpha: .12))),
+        fillColor: Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFD4E2F5))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFD4E2F5))),
       ),
     ),
     home: const AuthGate(),
@@ -78,9 +78,9 @@ class SetupNotice extends StatelessWidget {
         SizedBox(height: 16),
         Text('NEXUS CRAFT', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         SizedBox(height: 8),
-        Text('اتصال به سرویس احراز هویت تنظیم نشده است.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+        Text('اتصال به سرویس احراز هویت تنظیم نشده است.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF40536F))),
         SizedBox(height: 22),
-        Text('', style: TextStyle(color: Colors.white54, fontSize: 11, letterSpacing: 1.1)),
+        Text('', style: TextStyle(color: Color(0xFF64748B), fontSize: 11, letterSpacing: 1.1)),
       ],
     )))),
   );
@@ -130,7 +130,7 @@ class _AuthPageState extends State<AuthPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: Container(
-      decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [deepBlue, navy, Color(0xFF030B20)])),
+      decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFDCEBFF), Color(0xFFF7FAFF), Colors.white])),
       child: SafeArea(child: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(22), child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -145,18 +145,18 @@ class _AuthPageState extends State<AuthPage> {
           const SizedBox(height: 12),
           TextField(controller: password, obscureText: obscure, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: 'رمز عبور', prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(onPressed: () => setState(() => obscure = !obscure), icon: Icon(obscure ? Icons.visibility : Icons.visibility_off)))),
           if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Colors.redAccent), textAlign: TextAlign.center)),
-          if (success != null) Padding(padding: const EdgeInsets.only(top: 12), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.green.withValues(alpha: .14), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.greenAccent.withValues(alpha: .45))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.mark_email_read_outlined, color: Colors.greenAccent), const SizedBox(width: 10), Expanded(child: Text(success!, style: const TextStyle(color: Colors.white, height: 1.5)))]))),
+          if (success != null) Padding(padding: const EdgeInsets.only(top: 12), child: Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.green.withValues(alpha: .14), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.greenAccent.withValues(alpha: .45))), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.mark_email_read_outlined, color: Colors.greenAccent), const SizedBox(width: 10), Expanded(child: Text(success!, style: const TextStyle(color: Color(0xFF102A4C), height: 1.5)))]))),
           const SizedBox(height: 18),
           FilledButton(onPressed: busy ? null : submit, style: FilledButton.styleFrom(backgroundColor: electricBlue, padding: const EdgeInsets.symmetric(vertical: 16)), child: Text(busy ? 'لطفاً صبر کن...' : register ? 'ثبت‌نام' : 'ورود')),
           TextButton(onPressed: busy ? null : () => setState(() { register = !register; error = null; success = null; }), child: Text(register ? 'حساب داری؟ ورود' : 'حساب نداری؟ ثبت‌نام کن')),
-          const Divider(height: 28, color: Colors.white24),
+          const Divider(height: 28, color: Color(0xFFD8E2F0)),
           OutlinedButton.icon(
             onPressed: busy ? null : () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomeShell(isGuest: true))),
             icon: const Icon(Icons.visibility_outlined),
             label: const Text('ورود به‌عنوان مهمان'),
           ),
-          const Padding(padding: EdgeInsets.only(top: 9), child: Text('حالت مهمان فقط برای مشاهده بخش‌های عمومی است.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 12))),
-          const Padding(padding: EdgeInsets.only(top: 22), child: Text('', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 11, letterSpacing: 1.1))),
+          const Padding(padding: EdgeInsets.only(top: 9), child: Text('حالت مهمان فقط برای مشاهده بخش‌های عمومی است.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B), fontSize: 12))),
+          const Padding(padding: EdgeInsets.only(top: 22), child: Text('', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B), fontSize: 11, letterSpacing: 1.1))),
         ])),
       )))),
     ),
@@ -225,17 +225,17 @@ class _HomeShellState extends State<HomeShell> {
       body: SafeArea(child: IndexedStack(index: index, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         NavigationBar(
-          backgroundColor: const Color(0xFF091D4A),
-          indicatorColor: electricBlue.withValues(alpha: .25),
+          backgroundColor: Colors.white,
+          indicatorColor: electricBlue.withValues(alpha: .16),
           selectedIndex: index,
           onDestinationSelected: (v) => setState(() => index = v),
           destinations: destinations,
         ),
         Container(
           width: double.infinity,
-          color: const Color(0xFF091D4A),
+          color: Color(0xFF102A4C),
           padding: const EdgeInsets.only(bottom: 7, top: 2),
-          child: const Text('', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.1)),
+          child: const Text('', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B), fontSize: 10, letterSpacing: 1.1)),
         ),
       ]),
     );
@@ -279,7 +279,7 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
           Expanded(child: Text('راهنمای نکسوس', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))),
         ]),
         const SizedBox(height: 8),
-        const Text('آموزش دستورها، Slimefun و ساخت فارم‌ها', style: TextStyle(color: Colors.white70)),
+        const Text('آموزش دستورها، Slimefun و ساخت فارم‌ها', style: TextStyle(color: Color(0xFF40536F))),
         const SizedBox(height: 16),
         TextField(
           controller: search,
@@ -298,14 +298,22 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
               leading: const Icon(Icons.lightbulb_outline, color: Color(0xFF72E6C1)),
               title: Text(g['title']!, style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(g['category']!, style: const TextStyle(color: Color(0xFF9FC7FF))),
-              children: [Align(alignment: Alignment.centerRight, child: Text(g['body']!, textAlign: TextAlign.right, style: const TextStyle(height: 1.7, color: Colors.white70)))],
+              children: [Align(alignment: Alignment.centerRight, child: Text(g['body']!, textAlign: TextAlign.right, style: const TextStyle(height: 1.7, color: Color(0xFF40536F))))],
             )),
           )),
         const SizedBox(height: 12),
         const GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(Icons.image_outlined, color: Color(0xFF72E6C1)), SizedBox(width: 8), Text('کارگاه تصویر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
+          Row(children: [Icon(Icons.auto_awesome, color: electricBlue), SizedBox(width: 8), Text('راهنمای هوشمند نکسوس', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
           SizedBox(height: 8),
-          Text('بخش تولید تصویر در طراحی برنامه در نظر گرفته شده است؛ برای فعال‌سازی واقعی آن باید سرویس تولید تصویر و کلید امن سمت سرور متصل شود.', style: TextStyle(color: Colors.white70, height: 1.6)),
+          Text('وضعیت: در حال توسعه', style: TextStyle(color: Color(0xFF1769D2), fontWeight: FontWeight.bold)),
+          SizedBox(height: 6),
+          Text('اتصال امن سرویس هوشمند و دانش اختصاصی سرور در حال آماده‌سازی است.', style: TextStyle(color: Color(0xFF536782), height: 1.6)),
+        ])),
+        const SizedBox(height: 12),
+        const GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Icon(Icons.image_outlined, color: electricBlue), SizedBox(width: 8), Text('کارگاه تصویر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
+          SizedBox(height: 8),
+          Text('بخش تولید تصویر در طراحی برنامه در نظر گرفته شده است؛ برای فعال‌سازی واقعی آن باید سرویس تولید تصویر و کلید امن سمت سرور متصل شود.', style: TextStyle(color: Color(0xFF40536F), height: 1.6)),
         ])),
       ],
     );
@@ -393,7 +401,7 @@ class _ManagementPageState extends State<ManagementPage> {
         Text('پنل مدیریت', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
       ]),
       const SizedBox(height: 8),
-      Text('سطح دسترسی: ${widget.role}', style: const TextStyle(color: Colors.white70)),
+      Text('سطح دسترسی: ${widget.role}', style: const TextStyle(color: Color(0xFF40536F))),
       const SizedBox(height: 18),
       GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         DropdownButtonFormField<String>(
@@ -417,7 +425,7 @@ class _ManagementPageState extends State<ManagementPage> {
         ),
       ])),
       const SizedBox(height: 14),
-      const Text('فرمان‌ها ابتدا در صف امن ثبت می‌شوند و فقط پس از اتصال افزونه NexusBridge روی سرور اجرا خواهند شد.', style: TextStyle(color: Colors.white60, height: 1.6)),
+      const Text('فرمان‌ها ابتدا در صف امن ثبت می‌شوند و فقط پس از اتصال افزونه NexusBridge روی سرور اجرا خواهند شد.', style: TextStyle(color: Color(0xFF536782), height: 1.6)),
     ],
   );
 }
@@ -441,6 +449,8 @@ class DashboardPage extends StatelessWidget {
     const SizedBox(height: 14),
     const SizedBox(height: 18),
     const Text('بخش‌های برنامه', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    const FeatureTile(icon: Icons.auto_awesome, title: 'راهنمای هوشمند نکسوس', subtitle: 'در حال توسعه — به‌زودی فعال می‌شود'),
     const SizedBox(height: 12),
     const FeatureTile(icon: Icons.groups_outlined, title: 'بازیکنان', subtitle: 'مشاهده بخش بازیکنان سرور'),
     const FeatureTile(icon: Icons.people_outline, title: 'دوستان', subtitle: 'مشاهده معرفی قابلیت‌های اجتماعی'),
@@ -457,7 +467,7 @@ class PlayersPage extends StatelessWidget {
     children: const [
       Row(children: [Icon(Icons.groups_outlined, color: Color(0xFF8DBBFF), size: 30), SizedBox(width: 12), Text('بازیکنان سرور', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))]),
       SizedBox(height: 12),
-      Text('اطلاعات عمومی سرور به‌صورت خودکار تازه‌سازی می‌شود. فهرست اسامی به تنظیمات نمایش سرور وابسته است.', style: TextStyle(color: Colors.white70, height: 1.6)),
+      Text('اطلاعات عمومی سرور به‌صورت خودکار تازه‌سازی می‌شود. فهرست اسامی به تنظیمات نمایش سرور وابسته است.', style: TextStyle(color: Color(0xFF40536F), height: 1.6)),
       SizedBox(height: 20),
       LiveServerPanel(compact: false),
     ],
@@ -636,7 +646,7 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
         IconButton(onPressed: loading ? null : refresh, tooltip: 'تازه‌سازی', icon: const Icon(Icons.refresh)),
       ]),
       const SizedBox(height: 4),
-      const SelectableText('nexuscraft.tgmc.ir', style: TextStyle(color: Colors.white70)),
+      const SelectableText('nexuscraft.tgmc.ir', style: TextStyle(color: Color(0xFF40536F))),
       const SizedBox(height: 14),
       if (loading && s == null) const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator()))
       else if (s == null) Text(error ?? 'اطلاعات در دسترس نیست', style: const TextStyle(color: Colors.amberAccent))
@@ -649,25 +659,25 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
           Text('${s.playersOnline} / ${s.maxPlayers} بازیکن', style: const TextStyle(fontWeight: FontWeight.bold)),
         ]),
         const SizedBox(height: 10),
-        Row(children: [const Icon(Icons.gamepad_outlined, size: 18, color: Colors.white60), const SizedBox(width: 7), Text('نسخه: 1.16.5_26.2', style: const TextStyle(color: Colors.white70))]),
+        Row(children: [const Icon(Icons.gamepad_outlined, size: 18, color: Color(0xFF536782)), const SizedBox(width: 7), Text('نسخه: 1.16.5_26.2', style: const TextStyle(color: Color(0xFF40536F)))]),
         if (s.motd.isNotEmpty) Padding(
           padding: const EdgeInsets.only(top: 10),
           child: RichText(
             text: minecraftFormattedSpan(s.motd,
-              baseStyle: const TextStyle(color: Colors.white70, height: 1.5)),
+              baseStyle: const TextStyle(color: Color(0xFF40536F), height: 1.5)),
           ),
         ),
         if (!widget.compact) ...[
-          const Divider(height: 26, color: Colors.white24),
+          const Divider(height: 26, color: Color(0xFFD8E2F0)),
           const Text('بازیکنان قابل مشاهده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 8),
           if (s.players.isEmpty)
-            Text(s.online ? 'فهرست عمومی بازیکنان از طرف سرور ارائه نشده است.' : 'سرور آفلاین است.', style: const TextStyle(color: Colors.white60))
+            Text(s.online ? 'فهرست عمومی بازیکنان از طرف سرور ارائه نشده است.' : 'سرور آفلاین است.', style: const TextStyle(color: Color(0xFF536782)))
           else
             ...s.players.map((name) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.person, color: Color(0xFF8DBBFF)), title: Text(name))),
         ],
         const SizedBox(height: 8),
-        Text('آخرین بررسی: ${TimeOfDay.fromDateTime(s.checkedAt).format(context)}', style: const TextStyle(color: Colors.white38, fontSize: 11)),
+        Text('آخرین بررسی: ${TimeOfDay.fromDateTime(s.checkedAt).format(context)}', style: const TextStyle(color: Color(0xFF7C8BA0), fontSize: 11)),
       ],
       if (error != null && s != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.amberAccent, fontSize: 12))),
     ]));
@@ -761,7 +771,7 @@ class _FriendsPageState extends State<FriendsPage> {
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(item['display_name']?.toString() ?? 'بازیکن', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text(item['minecraft_name']?.toString() ?? '', style: const TextStyle(color: Colors.white60)),
+            Text(item['minecraft_name']?.toString() ?? '', style: const TextStyle(color: Color(0xFF536782))),
             Text(incoming ? 'درخواست دریافتی' : pending ? 'در انتظار پاسخ' : 'دوست', style: const TextStyle(color: Color(0xFF8DBBFF), fontSize: 11)),
           ])),
           if (incoming) IconButton(onPressed: () => act(item,'accept'), icon: const Icon(Icons.check_circle, color: Colors.greenAccent)),
@@ -854,7 +864,7 @@ class _MessagesPageState extends State<MessagesPage> {
           const SizedBox(height: 6),
           Text(m['body']?.toString() ?? '', style: const TextStyle(height: 1.5)),
           const SizedBox(height: 5),
-          Text(m['created_at']?.toString() ?? '', style: const TextStyle(color: Colors.white38, fontSize: 10)),
+          Text(m['created_at']?.toString() ?? '', style: const TextStyle(color: Color(0xFF7C8BA0), fontSize: 10)),
         ])));
       }),
     ]);
@@ -929,7 +939,7 @@ class _TasksPageState extends State<TasksPage> {
         Checkbox(value: task['is_done'] == true, onChanged: (_) async { try { await toggle(task); } catch (_) {} }),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(task['title']?.toString() ?? '', style: TextStyle(fontWeight: FontWeight.bold, decoration: task['is_done'] == true ? TextDecoration.lineThrough : null)),
-          if ((task['description']?.toString() ?? '').isNotEmpty) Text(task['description'].toString(), style: const TextStyle(color: Colors.white60)),
+          if ((task['description']?.toString() ?? '').isNotEmpty) Text(task['description'].toString(), style: const TextStyle(color: Color(0xFF536782))),
         ])),
         IconButton(onPressed: () async { try { await remove(task); } catch (_) {} }, icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
       ])))),
@@ -1009,11 +1019,11 @@ class _ProfilePageState extends State<ProfilePage> {
       GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('اتصال حساب ماینکرفت', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
         const SizedBox(height: 8),
-        Text(minecraftName == null || minecraftName!.isEmpty ? 'هنوز حساب بازی متصل نشده است.' : 'متصل‌شده: $minecraftName', style: const TextStyle(color: Colors.white70)),
+        Text(minecraftName == null || minecraftName!.isEmpty ? 'هنوز حساب بازی متصل نشده است.' : 'متصل‌شده: $minecraftName', style: const TextStyle(color: Color(0xFF40536F))),
         const SizedBox(height: 10),
         if (linkCode != null) ...[
           SelectableText(linkCode!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, letterSpacing: 4, fontWeight: FontWeight.w900, color: Color(0xFF8DBBFF))),
-          const Text('داخل سرور اجرا کن: /nexus link CODE', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+          const Text('داخل سرور اجرا کن: /nexus link CODE', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF40536F))),
           const Text('این کد فقط ۵ دقیقه اعتبار دارد و یک‌بار مصرف است.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
         ],
         OutlinedButton.icon(onPressed: createLinkCode, icon: const Icon(Icons.link), label: const Text('ساخت کد اتصال')),
@@ -1034,7 +1044,7 @@ class SectionPage extends StatelessWidget {
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [
     Row(children: [Icon(icon, color: const Color(0xFF8DBBFF), size: 30), const SizedBox(width: 12), Expanded(child: Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)))]),
     const SizedBox(height: 12),
-    Text(subtitle, style: const TextStyle(color: Colors.white70, height: 1.6)),
+    Text(subtitle, style: const TextStyle(color: Color(0xFF40536F), height: 1.6)),
     const SizedBox(height: 20),
     child,
   ]);
@@ -1052,7 +1062,7 @@ class InfoCard extends StatelessWidget {
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       const SizedBox(height: 6),
-      Text(body, style: const TextStyle(color: Colors.white70, height: 1.5)),
+      Text(body, style: const TextStyle(color: Color(0xFF40536F), height: 1.5)),
     ])),
   ]));
 }
@@ -1068,9 +1078,9 @@ class FeatureTile extends StatelessWidget {
     const SizedBox(width: 12),
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-      Text(subtitle, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+      Text(subtitle, style: const TextStyle(color: Color(0xFF536782), fontSize: 12)),
     ])),
-    const Icon(Icons.chevron_right, color: Colors.white54),
+    const Icon(Icons.chevron_right, color: Color(0xFF64748B)),
   ])));
 }
 
@@ -1084,7 +1094,7 @@ class StatCard extends StatelessWidget {
     Icon(icon, color: const Color(0xFF8DBBFF)),
     const SizedBox(height: 10),
     Text(value, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
-    Text(title, style: const TextStyle(color: Colors.white60)),
+    Text(title, style: const TextStyle(color: Color(0xFF536782))),
   ]));
 }
 
@@ -1105,10 +1115,10 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .075),
+      color: Color(0xFF102A4C),
       borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: Colors.white.withValues(alpha: .13)),
-      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .18), blurRadius: 24, offset: const Offset(0, 10))],
+      border: Border.all(color: const Color(0xFFDCE8F8)),
+      boxShadow: [BoxShadow(color: const Color(0xFF174A8B).withValues(alpha: .08), blurRadius: 22, offset: const Offset(0, 8))],
     ),
     child: child,
   );
