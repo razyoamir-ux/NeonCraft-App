@@ -109,7 +109,7 @@ final class ServerFileManager {
 
     private Path resolve(String relative) throws IOException {
         if (relative == null || relative.length() > 240
-                || relative.indexOf('\\0') >= 0 || relative.indexOf((char) 92) >= 0) throw new IOException("invalid_path");
+                || relative.indexOf(0) >= 0 || relative.indexOf((char) 92) >= 0) throw new IOException("invalid_path");
         Path candidate = root.resolve(relative.isBlank() ? "." : relative).normalize();
         if (!candidate.startsWith(root) || candidate.equals(backupRoot) || candidate.startsWith(backupRoot)) {
             throw new IOException("path_outside_server_root");
