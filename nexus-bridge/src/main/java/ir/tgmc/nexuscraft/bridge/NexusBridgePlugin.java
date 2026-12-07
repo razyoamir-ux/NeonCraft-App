@@ -381,13 +381,88 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
             sender.sendMessage("This command is available to players in-game.");
             return true;
         }
-        if (args.length != 2 || !args[0].equalsIgnoreCase("link")
-                || !args[1].matches("[A-Za-z0-9]{8,12}")) {
-            player.sendMessage(ChatColor.YELLOW + "روش اتصال: /nexus link CODE");
+        if (args.length == 2 && args[0].equalsIgnoreCase("link")
+                && args[1].matches("[A-Za-z0-9]{8,12}")) {
+            sendLinkCode(player, args[1].toUpperCase(Locale.ROOT));
             return true;
         }
-        sendLinkCode(player, args[1].toUpperCase(Locale.ROOT));
+        if (args.length == 3 && args[0].equalsIgnoreCase("friend")
+                && args[1].equalsIgnoreCase("add")) {
+            if (!args[2].matches("[A-Za-z0-9_]{3,16}")) {
+                player.sendMessage(ChatColor.RED + "نام بازیکن معتبر نیست.");
+                return true;
+            }
+            sendSocialAction(player, "friend-request", args[2], "");
+            return true;
+        }
+        if (args.length >= 3 && args[0].equalsIgnoreCase("msg")) {
+            if (!args[1].matches("[A-Za-z0-9_]{3,16}")) {
+                player.sendMessage(ChatColor.RED + "نام بازیکن معتبر نیست.");
+                return true;
+            }
+            String message = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+            if (message.length() > 1000) {
+                player.sendMessage(ChatColor.RED + "پیام بیش از حد طولانی است.");
+                return true;
+            }
+            sendSocialAction(player, "player-message", args[1], message);
+            return true;
+        }
+        player.sendMessage(ChatColor.YELLOW + "دستورها: /nexus link CODE | /nexus friend add PLAYER | /nexus msg PLAYER MESSAGE");
         return true;
+    }
+
+    private void sendSocialAction(Player player, String action, String target, String message) {
+        if (!isConfigured()) {
+            player.sendMessage(ChatColor.RED + "اتصال NexusBridge هنوز برقرار نیست.");
+            return;
+        }
+        JsonObject payload = new JsonObject();
+        payload.addProperty("serverId", serverId);
+        payload.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+        payload.addProperty("uuid", player.getUniqueId().toString());
+        payload.addProperty("player", player.getName());
+        payload.addProperty("target", target);
+        if (!message.isBlank()) payload.addProperty("message", message);
+        String body = GSON.toJson(payload);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=" + action))
+                .timeout(Duration.ofSeconds(12))
+                .header("Content-Type", "application/json")
+                .header("X-Nexus-Server", serverId)
+                .header("X-Nexus-Signature", hmac(body))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenAccept(response -> {
+                    boolean success = false;
+                    String error = "";
+                    try {
+                        JsonObject result = JsonParser.parseString(response.body()).getAsJsonObject();
+                        success = response.statusCode() >= 200 && response.statusCode() < 300
+                                && result.has("ok") && result.get("ok").getAsBoolean();
+                        if (!success && result.has("error")) error = result.get("error").getAsString();
+                    } catch (Exception ignored) { }
+                    final boolean completed = success;
+                    final String failure = error;
+                    Bukkit.getScheduler().runTask(this, () -> {
+                        if (completed) {
+                            player.sendMessage(ChatColor.GREEN + (action.equals("friend-request")
+                                    ? "درخواست دوستی ارسال شد." : "پیام خصوصی ارسال شد."));
+                        } else {
+                            String detail = switch (failure) {
+                                case "target_not_linked" -> "این بازیکن هنوز حسابش را به برنامه وصل نکرده است.";
+                                case "friend_request_exists" -> "درخواست دوستی قبلاً ثبت شده است.";
+                                case "sender_not_linked" -> "ابتدا حساب خودت را از داخل برنامه لینک کن.";
+                                default -> "عملیات انجام نشد؛ اتصال یا اطلاعات را بررسی کن.";
+                            };
+                            player.sendMessage(ChatColor.RED + detail);
+                        }
+                    });
+                })
+                .exceptionally(ex -> {
+                    Bukkit.getScheduler().runTask(this, () -> player.sendMessage(ChatColor.RED + "ارتباط با Nexus Craft برقرار نشد."));
+                    return null;
+                });
     }
 
     private void sendLinkCode(Player player, String code) {
