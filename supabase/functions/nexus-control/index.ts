@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
   try {
     if (req.method === "GET" && action === "status") {
       const { data, error } = await db.from("nexus_server_status")
-        .select("server_id,is_online,online_players,max_players,minecraft_version,motd,player_names,updated_at")
+        .select("server_id,server_name,is_online,online_players,max_players,minecraft_version,motd,player_names,updated_at")
         .eq("server_id", SERVER_ID).maybeSingle();
       if (error) return fail(503, "status_unavailable");
       if (!data) return json({ ok: true, server: { server_id: SERVER_ID, is_online: false, online_players: 0, max_players: 0, player_names: [] } });
@@ -225,6 +225,7 @@ Deno.serve(async (req: Request) => {
           const max = Math.max(0, Math.min(10000, Number(value.maxPlayers) || 0));
           const { error } = await db.from("nexus_server_status").upsert({
             server_id: SERVER_ID,
+            server_name: cleanText(value.serverName, 100) || "§1Nexuscraft",
             is_online: value.online === true,
             online_players: online,
             max_players: max,
