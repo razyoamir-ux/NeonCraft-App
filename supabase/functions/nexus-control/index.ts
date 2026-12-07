@@ -229,7 +229,7 @@ Deno.serve(async (req: Request) => {
           return fail(400, "invalid_admin_operation");
         }
         const path = cleanText(payload.path, 240);
-        if (operation.startsWith("file_") && (!path || path.startsWith("/") || path.includes("\\\\") || path.split("/").includes(".."))) {
+        if (operation.startsWith("file_") && (!path || path.startsWith("/") || path.includes(String.fromCharCode(92)) || path.split("/").includes(".."))) {
           return fail(400, "invalid_file_path");
         }
         if (operation === "file_write" && (typeof payload.content !== "string" || new TextEncoder().encode(payload.content).length > 512 * 1024)) {
