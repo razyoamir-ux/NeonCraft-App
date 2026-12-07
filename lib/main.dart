@@ -465,6 +465,79 @@ class PlayersPage extends StatelessWidget {
 }
 
 
+Color? minecraftLegacyColor(String code) {
+  const colors = <String, Color>{
+    '0': Color(0xFF000000), '1': Color(0xFF0000AA),
+    '2': Color(0xFF00AA00), '3': Color(0xFF00AAAA),
+    '4': Color(0xFFAA0000), '5': Color(0xFFAA00AA),
+    '6': Color(0xFFFFAA00), '7': Color(0xFFAAAAAA),
+    '8': Color(0xFF555555), '9': Color(0xFF5555FF),
+    'a': Color(0xFF55FF55), 'b': Color(0xFF55FFFF),
+    'c': Color(0xFFFF5555), 'd': Color(0xFFFF55FF),
+    'e': Color(0xFFFFFF55), 'f': Color(0xFFFFFFFF),
+  };
+  return colors[code.toLowerCase()];
+}
+
+TextSpan minecraftFormattedSpan(String input, {TextStyle baseStyle = const TextStyle()}) {
+  final children = <TextSpan>[];
+  var buffer = StringBuffer();
+  var style = baseStyle;
+
+  void flush() {
+    if (buffer.isNotEmpty) {
+      children.add(TextSpan(text: buffer.toString(), style: style));
+      buffer = StringBuffer();
+    }
+  }
+
+  for (var i = 0; i < input.length; i++) {
+    if (input[i] == '§' && i + 1 < input.length) {
+      final code = input[++i].toLowerCase();
+      final color = minecraftLegacyColor(code);
+      if (color != null) {
+        flush();
+        style = baseStyle.copyWith(
+          color: color,
+          fontWeight: FontWeight.normal,
+          fontStyle: FontStyle.normal,
+          decoration: TextDecoration.none,
+        );
+      } else {
+        switch (code) {
+          case 'l':
+            flush();
+            style = style.copyWith(fontWeight: FontWeight.bold);
+            break;
+          case 'o':
+            flush();
+            style = style.copyWith(fontStyle: FontStyle.italic);
+            break;
+          case 'n':
+            flush();
+            style = style.copyWith(decoration: TextDecoration.underline);
+            break;
+          case 'm':
+            flush();
+            style = style.copyWith(decoration: TextDecoration.lineThrough);
+            break;
+          case 'r':
+            flush();
+            style = baseStyle;
+            break;
+          case 'k':
+            // Obfuscated text is intentionally shown normally for readability.
+            break;
+        }
+      }
+    } else {
+      buffer.write(input[i]);
+    }
+  }
+  flush();
+  return TextSpan(style: baseStyle, children: children);
+}
+
 class ServerStatus {
   final bool online;
   final int playersOnline;
@@ -550,10 +623,16 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
   Widget build(BuildContext context) {
     final s = status;
     return GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('سرور اینفو  |  SERVER INFO',
+        style: TextStyle(color: Color(0xFF72E6C1), fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+      const SizedBox(height: 9),
       Row(children: [
         const Icon(Icons.hub_rounded, color: Color(0xFF8DBBFF)),
         const SizedBox(width: 10),
-        const Expanded(child: Text('Nexuscraft', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900))),
+        Expanded(child: RichText(
+          text: minecraftFormattedSpan('Nexuscraft',
+            baseStyle: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Colors.white)),
+        )),
         IconButton(onPressed: loading ? null : refresh, tooltip: 'تازه‌سازی', icon: const Icon(Icons.refresh)),
       ]),
       const SizedBox(height: 4),
@@ -571,7 +650,13 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
         ]),
         const SizedBox(height: 10),
         Row(children: [const Icon(Icons.gamepad_outlined, size: 18, color: Colors.white60), const SizedBox(width: 7), Text('نسخه: 1.16.5_26.2', style: const TextStyle(color: Colors.white70))]),
-        if (s.motd.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(s.motd, style: const TextStyle(color: Colors.white70))),
+        if (s.motd.isNotEmpty) Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: RichText(
+            text: minecraftFormattedSpan(s.motd,
+              baseStyle: const TextStyle(color: Colors.white70, height: 1.5)),
+          ),
+        ),
         if (!widget.compact) ...[
           const Divider(height: 26, color: Colors.white24),
           const Text('بازیکنان قابل مشاهده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
