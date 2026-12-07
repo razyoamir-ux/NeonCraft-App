@@ -188,6 +188,22 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, messages });
     }
 
+    if (req.method === "GET" && action === "owner-admin-status") {
+      const user = await requireUser(req);
+      if (!user) return fail(401, "authentication_required");
+      const { data: role, error: roleError } = await db.rpc("nexus_get_user_role", { p_user_id: user.id });
+      if (roleError) return fail(503, "role_lookup_failed");
+      if (role !== "owner") return fail(403, "owner_only");
+      const id = new URL(req.url).searchParams.get("id") ?? "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400, "invalid_command_id");
+      const { data, error } = await db.from("nexus_admin_commands")
+        .select("id,operation,status,result,created_at,completed_at")
+        .eq("id", id).eq("created_by", user.id).maybeSingle();
+      if (error) return fail(503, "admin_status_unavailable");
+      if (!data) return fail(404, "admin_command_not_found");
+      return json({ ok: true, command: data });
+    }
+
     if (req.method === "GET" && action === "me") {
       const user = await requireUser(req);
       if (!user) return fail(401, "authentication_required");
