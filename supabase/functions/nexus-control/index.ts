@@ -25,7 +25,8 @@ const db = projectUrl && serviceKey
 
 const SERVER_ID = Deno.env.get("NEXUS_SERVER_ID") ?? "nexuscraft-main";
 const BRIDGE_SECRET = Deno.env.get("NEXUS_BRIDGE_SHARED_KEY_V2") ?? Deno.env.get("NEXUS_BRIDGE_SECRET") ?? "";
-const PUBLIC_PLAYER_LIST = Deno.env.get("NEXUS_PUBLIC_PLAYER_LIST") === "true";
+// Public Minecraft server roster is enabled by default; set the secret to "false" to disable it.
+const PUBLIC_PLAYER_LIST = Deno.env.get("NEXUS_PUBLIC_PLAYER_LIST") !== "false";
 
 function json(data: unknown, status = 200, extraHeaders: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), { status, headers: { ...headers, ...extraHeaders } });
