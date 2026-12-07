@@ -1,4 +1,4 @@
-# NexusBridge 0.3.0 (Paper 26.2)
+# NexusBridge 0.4.0 (Paper 26.2)
 
 NexusBridge is the server-side connector for Nexus Craft Controller.
 
@@ -12,6 +12,8 @@ NexusBridge is the server-side connector for Nexus Craft Controller.
 - Synchronizes app-managed Minecraft ranks with LuckPerms, including offline players.
 - Creates only reserved `nexus_*` LuckPerms groups; the server owner can configure their permission nodes in LuckPerms.
 - Supports kick, ban, pardon, mute, unmute and staff announcements/broadcast.
+- Provides in-game `/nexus friend add PLAYER` and `/nexus msg PLAYER MESSAGE` commands for linked players; these write to the same friend and private-message inbox used by the app.
+- Provides owner-only audited console command dispatch from the app. Console commands are high impact; only the owner role may enqueue them.
 - Runs Bukkit/Paper operations on the server thread; network requests run asynchronously.
 - Rejects command responses without a valid HMAC-SHA256 signature.
 
@@ -21,7 +23,7 @@ Target: Paper 26.2, Java 25. The Paper API is a compile-only dependency and Gson
 
 The trusted Supabase Edge Function `nexus-control` is deployed at the endpoint configured in `config.yml`. It accepts:
 
-- Signed server routes: `heartbeat`, `events`, `poll`, `complete`, `link`, `rank-sync`.
+- Signed server routes: `heartbeat`, `events`, `poll`, `complete`, `link`, `rank-sync`, `friend-request`, `player-message`.
 - Authenticated app routes: `status`, `me`, `profile`, `link-code`, `friends`, `messages`, `tasks`, `command`.
 
 All server requests include `X-Nexus-Server` and `X-Nexus-Signature`. The signature is Base64(HMAC-SHA256(raw UTF-8 request body, shared-secret)). The command-poll response must include `X-Nexus-Signature` calculated over the exact raw response body.
@@ -43,7 +45,7 @@ The plugin's embedded secret is loaded first. The legacy `shared-secret` config 
 ## Current limitations
 
 - The app's friend list, private messaging, personal tasks and profile settings use the authenticated Edge Function.
-- The server-side link, join/quit announcements, broadcasts and LuckPerms rank sync require the latest plugin JAR to be installed and the matching bridge secret to be configured.
+- The server-side link, in-game friend/message commands, join/quit announcements, broadcasts, owner console dispatch and LuckPerms rank sync require the latest plugin JAR to be installed and the matching bridge secret to be configured.
 - Rank synchronization reserves the `nexus_*` LuckPerms group namespace. Do not manually use these groups; configure their permissions in LuckPerms after the plugin creates them.
 - LuckPerms is optional for the bridge. Without it, non-rank bridge features continue working.
 - Mute state is in-memory and resets on server restart.
