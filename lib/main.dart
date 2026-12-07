@@ -309,7 +309,7 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
       padding: const EdgeInsets.all(18),
       children: [
         const Row(children: [
-          Icon(Icons.menu_book_rounded, color: Color(0xFF72E6C1), size: 30),
+          Icon(Icons.menu_book_rounded, color: electricBlue, size: 30),
           SizedBox(width: 10),
           Expanded(child: Text('راهنمای نکسوس', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))),
         ]),
@@ -498,8 +498,8 @@ class DashboardPage extends StatelessWidget {
     const FeatureTile(icon: Icons.auto_awesome, title: 'راهنمای هوشمند نکسوس', subtitle: 'در حال توسعه — به‌زودی فعال می‌شود'),
     const SizedBox(height: 12),
     const FeatureTile(icon: Icons.groups_outlined, title: 'بازیکنان', subtitle: 'مشاهده بخش بازیکنان سرور'),
-    const FeatureTile(icon: Icons.people_outline, title: 'دوستان', subtitle: 'مشاهده معرفی قابلیت‌های اجتماعی'),
-    const FeatureTile(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'گفتگوها فقط برای اعضای واردشده'),
+    const FeatureTile(icon: Icons.people_outline, title: 'دوستان', subtitle: 'ارسال و مدیریت درخواست‌های دوستی'),
+    const FeatureTile(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'ارسال و دریافت پیام خصوصی بین حساب‌های لینک‌شده'),
     if (isGuest) const Padding(padding: EdgeInsets.only(top: 12), child: Text('برای استفاده از امکانات تعاملی، ابتدا حساب بساز یا وارد شو.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF9FC7FF)))),
   ]);
 }
