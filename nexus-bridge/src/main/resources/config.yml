@@ -1,6 +1,7 @@
 # Copy this file from the plugin defaults and fill these values on the server.
 # Never put this shared secret in the Android application or a public repository.
 server-id: "nexuscraft-main"
+display-name: "§1Nexuscraft"
 endpoint: "https://vxnozrxuqghvhfhrwqlo.supabase.co/functions/v1/nexus-control"
 shared-secret: "CHANGE-ME-TO-A-LONG-RANDOM-SECRET"
 
