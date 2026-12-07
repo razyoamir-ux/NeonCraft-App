@@ -1264,7 +1264,7 @@ class OwnerControlPanel extends StatefulWidget {
 class _OwnerControlPanelState extends State<OwnerControlPanel> {
   final path = TextEditingController(), content = TextEditingController();
   final group = TextEditingController(text: 'nexus_member'), permission = TextEditingController();
-  String currentPath = '',? editingPath, message;
+  String currentPath = '', message; String? editingPath;
   List<Map<String,dynamic>> entries = [];
   bool loading = false, saving = false, enabled = true;
 
@@ -1287,7 +1287,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
     for(var i=0;i<35;i++){
       await Future.delayed(const Duration(seconds:2));
       final status=await request('owner-admin-status',commandId:id);
-      final cmd=status['command'] as Map<String,dynamic>???{};
+      final cmd=status['command'] as Map<String,dynamic>? ?? {};
       if(cmd['status']=='completed'){
         final result=cmd['result'] as Map<String,dynamic>? ?? {};
         if(result['ok']!=true) throw Exception(result['error']?.toString()??'Operation failed');
@@ -1352,7 +1352,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
     GlassPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       const Text('FILE MANAGER',style:TextStyle(fontWeight:FontWeight.w900)),
       Row(children:[Expanded(child:TextField(controller:path,textDirection:TextDirection.ltr,decoration:const InputDecoration(labelText:'Server-relative path'))),IconButton(onPressed:loading?null:()=>loadFiles(path.text.trim()),icon:const Icon(Icons.refresh))]),
-      if(currentPath.isNotEmpty)TextButton.icon(onPressed:()=>loadFiles(currentPath.split('/')..removeLast()..join('/')),icon:const Icon(Icons.arrow_upward),label:const Text('Parent folder')),
+      if(currentPath.isNotEmpty)TextButton.icon(onPressed:(){final parts=currentPath.split('/')..removeLast();loadFiles(parts.join('/'));},icon:const Icon(Icons.arrow_upward),label:const Text('Parent folder')),
       if(loading)const LinearProgressIndicator(),
       ...entries.map((e){
         final name=e['name']?.toString()??'', full=currentPath.isEmpty?name:'$currentPath/$name', dir=e['directory']==true;
