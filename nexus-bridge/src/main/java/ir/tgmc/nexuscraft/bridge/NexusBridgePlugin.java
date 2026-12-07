@@ -53,6 +53,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     private String endpoint;
     private String serverId;
     private String secret;
+    private String serverDisplayName;
     private Set<String> allowedActions;
     private long maxMuteSeconds;
     private LuckPerms luckPerms;
@@ -63,6 +64,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         saveDefaultConfig();
         endpoint = getConfig().getString("endpoint", "").replaceAll("/+$", "");
         serverId = getConfig().getString("server-id", "");
+        serverDisplayName = getConfig().getString("display-name", "§1Nexuscraft");
         secret = loadEmbeddedSecret();
         if (secret.isBlank() || secret.startsWith("@NEXUS_BUILD_SECRET@") || secret.startsWith("CHANGE-ME")) {
             secret = getConfig().getString("shared-secret", "");
@@ -212,6 +214,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     private JsonObject snapshot() {
         JsonObject root = new JsonObject();
         root.addProperty("serverId", serverId);
+        root.addProperty("serverName", serverDisplayName);
         root.addProperty("online", true);
         root.addProperty("onlinePlayers", Bukkit.getOnlinePlayers().size());
         root.addProperty("maxPlayers", Bukkit.getMaxPlayers());
