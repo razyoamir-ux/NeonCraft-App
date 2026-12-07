@@ -391,7 +391,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
                     }
                     boolean enabled = payload.get("enabled").getAsBoolean();
                     var optional = luckPerms.getGroupManager().loadGroup(groupName).join();
-                    var group = optional.orElseThrow(() -> new IllegalStateException("managed_group_not_found"));
+                    var group = optional.isPresent() ? optional.get()
+                            : luckPerms.getGroupManager().createAndLoadGroup(groupName).join();
                     group.data().clear(NodeType.PERMISSION.predicate(node -> node.getKey().equals(permission)));
                     group.data().add(Node.builder(permission).value(enabled).build());
                     luckPerms.getGroupManager().saveGroup(group).join();
