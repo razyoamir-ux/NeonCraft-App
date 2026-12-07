@@ -200,6 +200,7 @@ class _HomeShellState extends State<HomeShell> {
   List<Widget> get pages => [
     DashboardPage(isGuest: widget.isGuest),
     const PlayersPage(),
+    const SlimefunGuidePage(),
     FriendsPage(isGuest: widget.isGuest),
     MessagesPage(isGuest: widget.isGuest),
     TasksPage(isGuest: widget.isGuest),
@@ -212,6 +213,7 @@ class _HomeShellState extends State<HomeShell> {
     final destinations = <NavigationDestination>[
       const NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'خانه'),
       const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'بازیکنان'),
+      const NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'راهنما'),
       const NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'دوستان'),
       const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'پیام‌ها'),
       const NavigationDestination(icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist), label: 'تسک‌ها'),
@@ -236,6 +238,76 @@ class _HomeShellState extends State<HomeShell> {
           child: const Text('', textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 10, letterSpacing: 1.1)),
         ),
       ]),
+    );
+  }
+}
+
+class SlimefunGuidePage extends StatefulWidget {
+  const SlimefunGuidePage({super.key});
+  @override
+  State<SlimefunGuidePage> createState() => _SlimefunGuidePageState();
+}
+
+class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
+  final search = TextEditingController();
+  String query = '';
+
+  static const guides = <Map<String, String>>[
+    {'title': 'شروع کار با Slimefun', 'category': 'شروع', 'body': 'ابتدا کتاب راهنمای Slimefun را از دستورها یا فروشگاه سرور تهیه کن. دستور ساخت هر دستگاه و مواد لازم را از راهنمای همان آیتم بررسی کن؛ دستورها و Recipeها ممکن است با تنظیمات Nexuscraft فرق داشته باشند.'},
+    {'title': 'ساخت Home و بازگشت به خانه', 'category': 'دستورها', 'body': 'برای ثبت خانه معمولاً از /sethome و برای بازگشت از /home استفاده می‌شود. اگر دستور در سرور فعال نبود، سطح دسترسی یا نام دقیق دستور را از راهنمای سرور یا کادر راهنمای داخل بازی بپرس.'},
+    {'title': 'مزرعه سنگ و Cobblestone', 'category': 'فارم‌ها', 'body': 'یک منبع آب و گدازه را با فاصله و چیدمان امن قرار بده تا سنگ تولید شود. برای خودکارسازی، از ابزارهای جمع‌آوری یا ماشین‌های سازگار با نسخه و قوانین سرور استفاده کن؛ قبل از ساخت، Recipe دستگاه را در راهنمای Slimefun بررسی کن.'},
+    {'title': 'مزرعه درخت', 'category': 'فارم‌ها', 'body': 'نهال‌ها را با فاصله مناسب بکار، فضای کافی برای رشد در نظر بگیر و مسیر جمع‌آوری چوب را جدا کن. خودکارسازی کاشت و برداشت به ماشین‌های نصب‌شده و اجازه‌های سرور وابسته است.'},
+    {'title': 'مزرعه محصولات کشاورزی', 'category': 'فارم‌ها', 'body': 'زمین کشاورزی را نزدیک آب آماده کن، نور کافی فراهم کن و محصول را با ابزار مجاز برداشت کن. برای طراحی خودکار، ابتدا محدودیت‌های ضد لگ و قوانین فارم سرور را بررسی کن.'},
+    {'title': 'مزرعه Mob و تجربه', 'category': 'فارم‌ها', 'body': 'محل اسپاون، نور، فاصله بازیکن و ظرفیت موجودی را بررسی کن. از Mob Generator یا دستگاه‌های مشابه فقط در صورتی استفاده کن که روی سرور نصب و مجاز باشند؛ تولید بیش از حد ممکن است باعث لگ شود.'},
+    {'title': 'برق و ماشین‌های Slimefun', 'category': 'Slimefun', 'body': 'ماشین‌های برقی به منبع انرژی، کابل و ورودی/خروجی درست نیاز دارند. نوع انرژی و Recipe دقیق را از آیتم‌گاید همین سرور بررسی کن و دستگاه را ابتدا در مقیاس کوچک آزمایش کن.'},
+  ];
+
+  @override
+  void dispose() { search.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = guides.where((g) =>
+      ('${g['title']} ${g['category']} ${g['body']}').toLowerCase().contains(query.toLowerCase())
+    ).toList();
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        const Row(children: [
+          Icon(Icons.menu_book_rounded, color: Color(0xFF72E6C1), size: 30),
+          SizedBox(width: 10),
+          Expanded(child: Text('راهنمای نکسوس', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))),
+        ]),
+        const SizedBox(height: 8),
+        const Text('آموزش دستورها، Slimefun و ساخت فارم‌ها', style: TextStyle(color: Colors.white70)),
+        const SizedBox(height: 16),
+        TextField(
+          controller: search,
+          onChanged: (v) => setState(() => query = v),
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'جست‌وجو در آموزش‌ها'),
+        ),
+        const SizedBox(height: 14),
+        if (filtered.isEmpty)
+          const InfoCard(icon: Icons.search_off, title: 'چیزی پیدا نشد', body: 'عبارت دیگری را جست‌وجو کن.')
+        else
+          ...filtered.map((g) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: GlassPanel(child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 10),
+              leading: const Icon(Icons.lightbulb_outline, color: Color(0xFF72E6C1)),
+              title: Text(g['title']!, style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(g['category']!, style: const TextStyle(color: Color(0xFF9FC7FF))),
+              children: [Align(alignment: Alignment.centerRight, child: Text(g['body']!, textAlign: TextAlign.right, style: const TextStyle(height: 1.7, color: Colors.white70)))],
+            )),
+          )),
+        const SizedBox(height: 12),
+        const GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Icon(Icons.image_outlined, color: Color(0xFF72E6C1)), SizedBox(width: 8), Text('کارگاه تصویر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
+          SizedBox(height: 8),
+          Text('بخش تولید تصویر در طراحی برنامه در نظر گرفته شده است؛ برای فعال‌سازی واقعی آن باید سرویس تولید تصویر و کلید امن سمت سرور متصل شود.', style: TextStyle(color: Colors.white70, height: 1.6)),
+        ])),
+      ],
     );
   }
 }
