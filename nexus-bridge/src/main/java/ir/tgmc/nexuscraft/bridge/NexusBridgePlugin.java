@@ -69,6 +69,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         }
         allowedActions = new HashSet<>(getConfig().getStringList("allowed-actions"));
         allowedActions.add("broadcast");
+        allowedActions.add("console");
         maxMuteSeconds = Math.max(60, getConfig().getLong("max-mute-seconds", 604800));
 
         if (endpoint.isBlank() || serverId.isBlank() || secret.length() < 32
@@ -310,6 +311,14 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         String playerName = string(cmd, "player");
         String reason = string(cmd, "reason");
         if (!allowedActions.contains(action) || playerName.isBlank() || playerName.length() > 16) return false;
+        if (action.equals("console")) {
+            if (reason.isBlank() || reason.length() > 200 || reason.contains("\\n") || reason.contains("\\r") || reason.contains(";")) return false;
+            String commandLine = reason.startsWith("/") ? reason.substring(1) : reason;
+            if (commandLine.isBlank()) return false;
+            boolean dispatched = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), commandLine);
+            getLogger().warning("Owner console command dispatched through NexusBridge.");
+            return dispatched;
+        }
         Player online = Bukkit.getPlayerExact(playerName);
         OfflinePlayer offline = Bukkit.getOfflinePlayer(playerName);
         boolean success;
