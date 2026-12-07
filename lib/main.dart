@@ -598,10 +598,11 @@ class ServerStatus {
   final int playersOnline;
   final int maxPlayers;
   final String version;
+  final String serverName;
   final String motd;
   final List<String> players;
   final DateTime checkedAt;
-  const ServerStatus({required this.online, required this.playersOnline, required this.maxPlayers, required this.version, required this.motd, required this.players, required this.checkedAt});
+  const ServerStatus({required this.online, required this.playersOnline, required this.maxPlayers, required this.version, required this.serverName, required this.motd, required this.players, required this.checkedAt});
 
   factory ServerStatus.fromControlJson(Map<String, dynamic> json) {
     final rawNames = json['player_names'];
@@ -613,6 +614,7 @@ class ServerStatus {
       playersOnline: (json['online_players'] as num?)?.toInt() ?? 0,
       maxPlayers: (json['max_players'] as num?)?.toInt() ?? 0,
       version: '1.16.5_26.2',
+      serverName: json['server_name']?.toString() ?? '§1Nexuscraft',
       motd: json['motd']?.toString() ?? '',
       players: names,
       checkedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ?? DateTime.now(),
@@ -629,6 +631,7 @@ class ServerStatus {
       playersOnline: (p['online'] as num?)?.toInt() ?? 0,
       maxPlayers: (p['max'] as num?)?.toInt() ?? 0,
       version: '1.16.5_26.2',
+      serverName: '§1Nexuscraft',
       motd: motdLines.join('\n'),
       players: list,
       checkedAt: DateTime.now(),
@@ -685,7 +688,7 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
         const Icon(Icons.hub_rounded, color: Color(0xFF8DBBFF)),
         const SizedBox(width: 10),
         Expanded(child: RichText(
-          text: minecraftFormattedSpan('Nexuscraft',
+          text: minecraftFormattedSpan(s?.serverName ?? '§1Nexuscraft',
             baseStyle: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Color(0xFF102A4C))),
         )),
         IconButton(onPressed: loading ? null : refresh, tooltip: 'تازه‌سازی', icon: const Icon(Icons.refresh)),
