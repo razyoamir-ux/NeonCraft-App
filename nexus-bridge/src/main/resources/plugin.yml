@@ -1,5 +1,5 @@
 name: NexusBridge
-version: 0.3.0
+version: 0.4.0
 main: ir.tgmc.nexuscraft.bridge.NexusBridgePlugin
 api-version: '26.2'
 softdepend: [LuckPerms]
@@ -7,8 +7,8 @@ description: Secure bridge between Nexus Craft Controller and a Paper server.
 author: NexusCraft
 commands:
   nexus:
-    description: Link your Minecraft account with Nexus Craft Controller.
-    usage: /nexus link CODE
+    description: Link accounts, add friends and send private app messages.
+    usage: /nexus link CODE | /nexus friend add PLAYER | /nexus msg PLAYER MESSAGE
     permission: nexusbridge.link
 permissions:
   nexusbridge.link:
