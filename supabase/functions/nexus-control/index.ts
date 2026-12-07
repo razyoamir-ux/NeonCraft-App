@@ -200,6 +200,63 @@ Deno.serve(async (req: Request) => {
       const { raw, value } = await readJson(req);
 
 
+      if (action === "owner-admin") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const { data: role, error: roleError } = await db.rpc("nexus_get_user_role", { p_user_id: user.id });
+        if (roleError) return fail(503, "role_lookup_failed");
+        if (role !== "owner") return fail(403, "owner_only");
+        const operation = cleanText(value.operation, 24);
+        const payload = value.payload && typeof value.payload === "object" && !Array.isArray(value.payload)
+          ? value.payload as Record<string, unknown> : {};
+        if (!["file_list","file_read","file_write","file_delete","permission_toggle"].includes(operation)) {
+          return fail(400, "invalid_admin_operation");
+        }
+        const path = cleanText(payload.path, 240);
+        if (operation.startsWith("file_") && (!path || path.startsWith("/") || path.includes("\\\\") || path.split("/").includes(".."))) {
+          return fail(400, "invalid_file_path");
+        }
+        if (operation === "file_write" && (typeof payload.content !== "string" || new TextEncoder().encode(payload.content).length > 512 * 1024)) {
+          return fail(400, "invalid_file_content");
+        }
+        if (operation === "permission_toggle") {
+          const group = cleanText(payload.group, 40).toLowerCase();
+          const permission = cleanText(payload.permission, 120).toLowerCase();
+          if (!/^nexus_[a-z0-9_]{2,40}$/.test(group) || !/^[a-z0-9_.-]{1,120}$/.test(permission)
+              || typeof payload.enabled !== "boolean") return fail(400, "invalid_permission_request");
+        }
+        const { data, error } = await db.rpc("nexus_create_admin_command", {
+          p_actor_id: user.id, p_server_id: SERVER_ID, p_operation: operation, p_payload: payload,
+        });
+        if (error) {
+          if (error.code === "42501" || String(error.message).includes("not_authorized")) return fail(403, "owner_only");
+          return fail(400, "admin_command_rejected");
+        }
+        return json({ ok: true, command_id: data, status: "pending" }, 202);
+      }
+
+      if (action === "admin-poll" || action === "admin-complete") {
+        if (!await verifyBridge(req, raw, value)) return fail(401, "bridge_signature_invalid");
+        if (action === "admin-complete") {
+          const commandId = cleanText(value.commandId, 36);
+          if (!/^[0-9a-f-]{36}$/i.test(commandId)) return fail(400, "invalid_command_id");
+          const { data, error } = await db.rpc("nexus_complete_admin_command", {
+            p_command_id: commandId, p_success: value.success === true,
+            p_result: value.result && typeof value.result === "object" ? value.result : {},
+          });
+          if (error) return fail(503, "admin_completion_failed");
+          return json({ ok: true, updated: data === true });
+        }
+        const { data, error } = await db.rpc("nexus_claim_admin_commands", { p_server_id: SERVER_ID });
+        if (error) return fail(503, "admin_queue_unavailable");
+        const responseBody = JSON.stringify({ commands: (data ?? []).map((row: Record<string, unknown>) => ({
+          id: row.id, operation: row.operation, payload: row.payload ?? {},
+        })) });
+        return new Response(responseBody, {
+          status: 200, headers: { ...headers, "X-Nexus-Signature": await hmac(responseBody) },
+        });
+      }
+
       if (action === "rank-sync") {
         if (!await verifyBridge(req, raw, value)) return fail(401, "bridge_signature_invalid");
         const { data, error } = await db.rpc("nexus_get_server_rank_sync", { p_server_id: SERVER_ID });
