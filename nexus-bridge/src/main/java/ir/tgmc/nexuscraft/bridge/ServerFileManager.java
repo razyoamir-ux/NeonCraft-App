@@ -23,7 +23,11 @@ final class ServerFileManager {
 
     ServerFileManager(Path serverRoot) throws IOException {
         this.root = serverRoot.toRealPath(LinkOption.NOFOLLOW_LINKS);
-        this.backupRoot = root.resolve("plugins").resolve("NexusBridge").resolve("backups").normalize();
+        Path plugins = root.resolve("plugins");
+        if (Files.isSymbolicLink(plugins)) throw new IOException("plugins_directory_symlink_not_allowed");
+        Path bridgeData = plugins.resolve("NexusBridge");
+        if (Files.isSymbolicLink(bridgeData)) throw new IOException("bridge_data_symlink_not_allowed");
+        this.backupRoot = bridgeData.resolve("backups").normalize();
         Files.createDirectories(backupRoot);
     }
 
@@ -105,7 +109,7 @@ final class ServerFileManager {
 
     private Path resolve(String relative) throws IOException {
         if (relative == null || relative.length() > 240
-                || relative.indexOf('\\0') >= 0 || relative.contains("\\\\")) throw new IOException("invalid_path");
+                || relative.indexOf('\\0') >= 0 || relative.indexOf((char) 92) >= 0) throw new IOException("invalid_path");
         Path candidate = root.resolve(relative.isBlank() ? "." : relative).normalize();
         if (!candidate.startsWith(root) || candidate.equals(backupRoot) || candidate.startsWith(backupRoot)) {
             throw new IOException("path_outside_server_root");
