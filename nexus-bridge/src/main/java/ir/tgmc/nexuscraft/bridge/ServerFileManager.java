@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
@@ -106,7 +105,7 @@ final class ServerFileManager {
 
     private Path resolve(String relative) throws IOException {
         if (relative == null || relative.isBlank() || relative.length() > 240
-                || relative.indexOf('\\0') >= 0 || relative.indexOf('\\\\') >= 0) throw new IOException("invalid_path");
+                || relative.indexOf('\\0') >= 0 || relative.contains("\\\\")) throw new IOException("invalid_path");
         Path candidate = root.resolve(relative).normalize();
         if (!candidate.startsWith(root) || candidate.equals(backupRoot) || candidate.startsWith(backupRoot)) {
             throw new IOException("path_outside_server_root");
@@ -125,5 +124,5 @@ final class ServerFileManager {
         return backupRoot.resolve(root.relativize(file).toString() + "." + stamp + ".bak").normalize();
     }
 
-    private String display(Path path) { return root.relativize(path).toString().replace('\\\\', '/'); }
+    private String display(Path path) { return root.relativize(path).toString().replace(java.io.File.separatorChar, '/'); }
 }
