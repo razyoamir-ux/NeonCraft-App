@@ -478,12 +478,15 @@ Deno.serve(async (req: Request) => {
         const user = await requireUser(req);
         if (!user) return fail(401, "authentication_required");
         const commandType = cleanText(value.type, 16).toLowerCase();
-        const player = commandType === "broadcast" ? "Server" : cleanText(value.player, 16);
-        const reason = commandType === "broadcast" ? cleanText(value.message, 200) : cleanText(value.reason, 200);
+        const player = ["broadcast", "console"].includes(commandType) ? "Server" : cleanText(value.player, 16);
+        const reason = commandType === "broadcast"
+          ? cleanText(value.message, 200)
+          : commandType === "console" ? cleanText(value.command, 200) : cleanText(value.reason, 200);
         const duration = value.durationSeconds == null ? null : Number(value.durationSeconds);
-        if (!["kick", "ban", "pardon", "mute", "unmute", "broadcast"].includes(commandType)
+        if (!["kick", "ban", "pardon", "mute", "unmute", "broadcast", "console"].includes(commandType)
             || !/^[A-Za-z0-9_]{3,16}$/.test(player)
-            || (commandType === "broadcast" && !reason)
+            || (["broadcast", "console"].includes(commandType) && !reason)
+            || (commandType === "console" && /[\\r\\n;]/.test(reason))
             || (duration !== null && (!Number.isInteger(duration) || duration < 60 || duration > 604800))) {
           return fail(400, "invalid_command");
         }
