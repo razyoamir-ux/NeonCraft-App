@@ -580,8 +580,6 @@ class DashboardPage extends StatelessWidget {
     const SizedBox(height: 18),
     const Text('بخش‌های برنامه', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
     const SizedBox(height: 10),
-    const FeatureTile(icon: Icons.auto_awesome, title: 'راهنمای هوشمند نکسوس', subtitle: 'در حال توسعه — به‌زودی فعال می‌شود'),
-    const SizedBox(height: 12),
     const FeatureTile(icon: Icons.groups_outlined, title: 'بازیکنان', subtitle: 'مشاهده بخش بازیکنان سرور'),
     const FeatureTile(icon: Icons.people_outline, title: 'دوستان', subtitle: 'ارسال و مدیریت درخواست‌های دوستی'),
     const FeatureTile(icon: Icons.chat_bubble_outline, title: 'پیام‌ها', subtitle: 'ارسال و دریافت پیام خصوصی بین حساب‌های لینک‌شده'),
