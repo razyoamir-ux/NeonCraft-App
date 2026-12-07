@@ -3,11 +3,11 @@
 Flutter companion app for the Minecraft Java server **Nexuscraft**.
 
 ## Included starter
-- Deep-blue Premium Glass UI
+- White-and-blue interface with animated in-app brand mark
 - Supabase email/password sign-up and sign-in
 - Persistent Supabase Auth session
 - Dashboard shell with server address
-- Friends, private messages, and profile navigation placeholders
+- Authenticated friends, private messages, tasks and profile flows backed by the Nexus Control Edge Function
 
 ## Supabase
 Project URL: `https://vxnozrxuqghvhfhrwqlo.supabase.co`
@@ -20,4 +20,4 @@ flutter pub get
 flutter run --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLIC_PUBLISHABLE_KEY
 ```
 
-The live Minecraft server status and player count are not yet connected. Advanced in-game integration requires the server owner's cooperation and a server-side plugin/API. Friends and messaging screens are currently UI placeholders; the database tables and RLS are prepared separately in Supabase.
+Live server status and player counts are read from the Nexus Control Edge Function and require a connected NexusBridge instance on the Paper server. Friends and private messages require both accounts to be linked in-game. In-game commands: `/nexus link CODE`, `/nexus friend add PLAYER`, and `/nexus msg PLAYER MESSAGE`. The app management console command is restricted to the owner role and audited. A new plugin JAR is required for changes to plugin-side command handling; Edge Function and app-only changes do not require reinstalling the plugin.
