@@ -3,7 +3,7 @@ name: Build Nexus Craft Controller APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/owner-control-0.5.0]
 
 jobs:
   build:
