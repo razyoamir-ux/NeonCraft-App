@@ -344,7 +344,17 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
       }
       if (mounted) setState(() => aiMessages.add({'role':'assistant','content':data['answer']?.toString() ?? 'پاسخی دریافت نشد.'}));
     } catch (error) {
-      if (mounted) setState(() => aiError = error.toString().replaceFirst('Exception: ',''));
+      final code = error.toString().replaceFirst('Exception: ','');
+      final friendly = switch (code) {
+        'ai_guide_disabled' => 'راهنمای هوشمند هنوز توسط مالک فعال نشده است.',
+        'ai_key_not_configured' => 'کلید OpenRouter در پنل مالک تنظیم نشده است.',
+        'ai_daily_limit_reached' => 'سقف ۳۰ پرسش روزانه این حساب به پایان رسیده است.',
+        'ai_quota_unavailable' => 'سرویس محدودیت مصرف موقتاً در دسترس نیست.',
+        'openrouter_unreachable' => 'ارتباط با سرویس هوش مصنوعی برقرار نشد.',
+        'ai_key_decryption_failed_reenter_key' => 'کلید ذخیره‌شده قابل خواندن نیست؛ مالک باید کلید را دوباره ذخیره کند.',
+        _ => code,
+      };
+      if (mounted) setState(() => aiError = friendly);
     } finally {
       if (mounted) setState(() => aiLoading = false);
     }
