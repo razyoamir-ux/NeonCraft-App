@@ -45,8 +45,31 @@ class NexusCraftApp extends StatelessWidget {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFD4E2F5))),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFD4E2F5))),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFFD4E2F5))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFFD4E2F5))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: electricBlue, width: 1.6)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
+        backgroundColor: electricBlue, foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      )),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+        foregroundColor: electricBlue, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        side: const BorderSide(color: Color(0xFFB8D1F2)),
+      )),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 68, backgroundColor: Colors.white, indicatorColor: electricBlue.withValues(alpha: .14),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          fontSize: 11, fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
+          color: states.contains(WidgetState.selected) ? electricBlue : const Color(0xFF71829A),
+        )),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating, backgroundColor: const Color(0xFF102A4C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     home: const AuthGate(),
@@ -260,17 +283,9 @@ class _HomeShellState extends State<HomeShell> {
       body: SafeArea(child: IndexedStack(index: index, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         NavigationBar(
-          backgroundColor: Colors.white,
-          indicatorColor: electricBlue.withValues(alpha: .16),
           selectedIndex: index,
           onDestinationSelected: (v) => setState(() => index = v),
           destinations: destinations,
-        ),
-        Container(
-          width: double.infinity,
-          color: Color(0xFF102A4C),
-          padding: const EdgeInsets.only(bottom: 7, top: 2),
-          child: const Text('', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B), fontSize: 10, letterSpacing: 1.1)),
         ),
       ]),
     );
@@ -732,6 +747,7 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
   ServerStatus? status;
   bool loading = true;
   String? error;
+  String playerQuery = '';
   Timer? timer;
 
   @override
@@ -763,6 +779,7 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
   @override
   Widget build(BuildContext context) {
     final s = status;
+    final visiblePlayers = s?.players.where((name) => name.toLowerCase().contains(playerQuery.trim().toLowerCase())).toList() ?? <String>[];
     return GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('سرور اینفو  |  SERVER INFO',
         style: TextStyle(color: Color(0xFF72E6C1), fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
@@ -800,12 +817,23 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
         ),
         if (!widget.compact) ...[
           const Divider(height: 26, color: Color(0xFFD8E2F0)),
-          const Text('بازیکنان قابل مشاهده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Row(children: [
+            const Expanded(child: Text('بازیکنان قابل مشاهده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+            Text('${s.players.length} نفر', style: const TextStyle(color: Color(0xFF536782), fontSize: 12)),
+          ]),
           const SizedBox(height: 8),
+          if (s.players.isNotEmpty)
+            TextField(
+              onChanged: (value) => setState(() => playerQuery = value),
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'جست‌وجوی نام بازیکن', isDense: true),
+            ),
+          const SizedBox(height: 6),
           if (s.players.isEmpty)
             Text(s.online ? 'فهرست عمومی بازیکنان از طرف سرور ارائه نشده است.' : 'سرور آفلاین است.', style: const TextStyle(color: Color(0xFF536782)))
+          else if (visiblePlayers.isEmpty)
+            const Text('بازیکنی با این نام پیدا نشد.', style: TextStyle(color: Color(0xFF536782)))
           else
-            ...s.players.map((name) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.person, color: Color(0xFF8DBBFF)), title: Text(name))),
+            ...visiblePlayers.map((name) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.person, color: Color(0xFF8DBBFF)), title: Text(name))),
         ],
         const SizedBox(height: 8),
         Text('آخرین بررسی: ${TimeOfDay.fromDateTime(s.checkedAt).format(context)}', style: const TextStyle(color: Color(0xFF7C8BA0), fontSize: 11)),
@@ -1384,10 +1412,10 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: Colors.white,
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white, Color(0xFFF7FAFF)]),
       borderRadius: BorderRadius.circular(24),
       border: Border.all(color: const Color(0xFFDCE8F8)),
-      boxShadow: [BoxShadow(color: const Color(0xFF174A8B).withValues(alpha: .08), blurRadius: 22, offset: const Offset(0, 8))],
+      boxShadow: [BoxShadow(color: const Color(0xFF174A8B).withValues(alpha: .09), blurRadius: 24, offset: const Offset(0, 9))],
     ),
     child: child,
   );
