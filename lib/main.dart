@@ -1003,6 +1003,7 @@ class _MessagesPageState extends State<MessagesPage> {
 }
 
 
+
 class TasksPage extends StatefulWidget {
   final bool isGuest;
   const TasksPage({super.key, required this.isGuest});
@@ -1010,8 +1011,9 @@ class TasksPage extends StatefulWidget {
 }
 class _TasksPageState extends State<TasksPage> {
   List<Map<String,dynamic>> tasks=[];
-  bool loading=false,adding=false;
+  bool loading=false,saving=false;
   String? loadError;
+  String filter='all', query='';
   final Set<String> busyIds={};
   Future<Map<String,dynamic>> request(String action,{Map<String,dynamic>? data,bool get=false}) async {
     final session=Supabase.instance.client.auth.currentSession;
@@ -1028,33 +1030,74 @@ class _TasksPageState extends State<TasksPage> {
   void showError(Object error){if(!mounted)return;ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(error.toString().replaceFirst('Exception: ','')),behavior:SnackBarBehavior.floating));}
   Future<void> refresh() async {
     if(widget.isGuest||loading)return;
-    setState(()=>loading=true);loadError=null;
+    setState(()=>loading=true);
     try{
       final result=await request('tasks',get:true),raw=result['tasks'];
       if(raw is! List)throw Exception('ساختار فهرست تسک‌ها نامعتبر است');
       final loaded=raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
-      if(mounted)setState(()=>tasks=loaded);
-    }catch(e){loadError=e.toString().replaceFirst('Exception: ','');showError(e);}
+      if(mounted)setState(()=>{tasks=loaded,loadError=null});
+    }catch(e){if(mounted)setState(()=>loadError=e.toString().replaceFirst('Exception: ',''));showError(e);}
     finally{if(mounted)setState(()=>loading=false);}
   }
-  Future<void> addTask() async {
-    if(adding)return;
-    final title=TextEditingController(),description=TextEditingController();
-    try{
-      final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        title:const Text('تسک جدید'),
+  Future<void> editTask([Map<String,dynamic>? task]) async {
+    if(saving)return;
+    final title=TextEditingController(text:task?['title']?.toString()??'');
+    final description=TextEditingController(text:task?['description']?.toString()??'');
+    DateTime? dueDate=DateTime.tryParse(task?['due_at']?.toString()??'');
+    String priority=task?['priority']?.toString()??'normal';
+    final result=await showDialog<Map<String,dynamic>>(context:context,builder:(dialogContext)=>StatefulBuilder(
+      builder:(context,setDialogState)=>AlertDialog(
+        title:Text(task==null?'ساخت تسک جدید':'ویرایش تسک'),
         content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-          TextField(controller:title,maxLength:100,textInputAction:TextInputAction.next,decoration:const InputDecoration(labelText:'عنوان تسک')),
-          const SizedBox(height:8),TextField(controller:description,maxLength:1000,maxLines:3,decoration:const InputDecoration(labelText:'توضیحات')),
+          TextField(controller:title,maxLength:100,decoration:const InputDecoration(labelText:'عنوان تسک')),
+          const SizedBox(height:8),
+          TextField(controller:description,maxLength:1000,maxLines:3,decoration:const InputDecoration(labelText:'توضیحات')),
+          const SizedBox(height:8),
+          DropdownButtonFormField<String>(
+            value:priority,
+            decoration:const InputDecoration(labelText:'اولویت'),
+            items:const [
+              DropdownMenuItem(value:'low',child:Text('کم')),
+              DropdownMenuItem(value:'normal',child:Text('معمولی')),
+              DropdownMenuItem(value:'high',child:Text('زیاد')),
+            ],
+            onChanged:(v)=>setDialogState(()=>priority=v??'normal'),
+          ),
+          const SizedBox(height:8),
+          Row(children:[
+            Expanded(child:Text(dueDate==null?'بدون مهلت': 'مهلت: ${dueDate!.year}/${dueDate!.month}/${dueDate!.day}',style:const TextStyle(fontSize:13))),
+            TextButton.icon(
+              onPressed:()async{
+                final picked=await showDatePicker(context:dialogContext,initialDate:dueDate??DateTime.now(),firstDate:DateTime(2020),lastDate:DateTime(2100));
+                if(picked!=null)setDialogState(()=>dueDate=picked);
+              },
+              icon:const Icon(Icons.calendar_month),label:const Text('انتخاب تاریخ'),
+            ),
+          ]),
+          if(dueDate!=null)Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>setDialogState(()=>dueDate=null),child:const Text('حذف مهلت'))),
         ])),
-        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ساخت تسک'))]));
-      if(ok!=true)return;
-      if(title.text.trim().isEmpty){showError('عنوان تسک را وارد کن.');return;}
-      setState(()=>adding=true);
-      await request('tasks',data:{'operation':'create','title':title.text.trim(),'description':description.text.trim()});
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('لغو')),
+          FilledButton(onPressed:()=>Navigator.pop(dialogContext,{
+            'title':title.text.trim(),'description':description.text.trim(),'priority':priority,
+            'dueAt':dueDate==null?null:DateTime(dueDate!.year,dueDate!.month,dueDate!.day,23,59).toUtc().toIso8601String(),
+          }),child:Text(task==null?'ساخت':'ذخیره')),
+        ],
+      ),
+    ));
+    if(result==null){title.dispose();description.dispose();return;}
+    if(result['title'].toString().isEmpty){title.dispose();description.dispose();showError('عنوان تسک را وارد کن.');return;}
+    setState(()=>saving=true);
+    try{
+      await request('tasks',data:{
+        'operation':task==null?'create':'update',
+        if(task!=null)'id':task['id'],
+        ...result,
+      });
       await refresh();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(task==null?'تسک ساخته شد.':'تسک ویرایش شد.')));
     }catch(e){showError(e);}
-    finally{title.dispose();description.dispose();if(mounted)setState(()=>adding=false);}
+    finally{title.dispose();description.dispose();if(mounted)setState(()=>saving=false);}
   }
   Future<void> toggle(Map<String,dynamic> task) async {
     final id=task['id']?.toString()??'';
@@ -1072,35 +1115,96 @@ class _TasksPageState extends State<TasksPage> {
         title:const Text('حذف تسک'),content:Text('تسک «${task['title']??''}» حذف شود؟'),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
       if(confirm!=true)return;
-      if(mounted)setState((){});
       await request('tasks',data:{'operation':'delete','id':id});await refresh();
     }catch(e){showError(e);}
     finally{busyIds.remove(id);if(mounted)setState((){});}
   }
+  String priorityLabel(dynamic value)=>switch(value){'high'=>'اولویت زیاد','low'=>'اولویت کم',_=>'اولویت معمولی'};
+  Color priorityColor(dynamic value)=>switch(value){'high'=>Colors.redAccent,'low'=>Colors.blueGrey,_=>electricBlue};
+  String dateLabel(dynamic value){
+    final date=DateTime.tryParse(value?.toString()??'');
+    if(date==null)return 'بدون مهلت';
+    return '${date.toLocal().year}/${date.toLocal().month}/${date.toLocal().day}';
+  }
+  List<Map<String,dynamic>> get visibleTasks {
+    final now=DateTime.now();
+    return tasks.where((task){
+      final done=task['is_done']==true;
+      final due=DateTime.tryParse(task['due_at']?.toString()??'');
+      final overdue=!done&&due!=null&&due.isBefore(now);
+      final matchesFilter=switch(filter){'open'=>!done,'done'=>done,'overdue'=>overdue,_=>true};
+      final text='${task['title']??''} ${task['description']??''}'.toLowerCase();
+      return matchesFilter&&text.contains(query.trim().toLowerCase());
+    }).toList();
+  }
   @override void initState(){super.initState();refresh();}
   @override Widget build(BuildContext context){
     if(widget.isGuest)return const SectionPage(icon:Icons.checklist,title:'تسک‌ها',subtitle:'تسک‌ها برای حساب‌های واردشده هستند.',child:InfoCard(icon:Icons.lock,title:'بخش خصوصی',body:'برای ساخت و مدیریت تسک وارد حساب شو.'));
-    return ListView(padding:const EdgeInsets.all(20),children:[
-      Row(children:[const Expanded(child:Text('تسک‌های من',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold))),IconButton(onPressed:loading?null:refresh,tooltip:'تازه‌سازی',icon:const Icon(Icons.refresh)),IconButton(onPressed:adding?null:addTask,tooltip:'تسک جدید',icon:const Icon(Icons.add_circle,color:electricBlue,size:30))]),
+    final completed=tasks.where((t)=>t['is_done']==true).length;
+    final progress=tasks.isEmpty?0.0:completed/tasks.length;
+    return ListView(padding:const EdgeInsets.all(18),children:[
+      Row(children:[
+        const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('مرکز وظایف',style:TextStyle(fontSize:24,fontWeight:FontWeight.w900)),
+          Text('برنامه‌ریزی و پیگیری کارها',style:TextStyle(color:Color(0xFF536782))),
+        ])),
+        IconButton(onPressed:loading?null:refresh,tooltip:'تازه‌سازی',icon:const Icon(Icons.refresh)),
+        FilledButton.icon(onPressed:saving?null:()=>editTask(),icon:const Icon(Icons.add),label:const Text('تسک جدید')),
+      ]),
+      const SizedBox(height:14),
+      GlassPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[const Expanded(child:Text('پیشرفت کارها',style:TextStyle(fontWeight:FontWeight.w800))),Text('$completed از ${tasks.length}',style:const TextStyle(color:Color(0xFF536782)))]),
+        const SizedBox(height:10),
+        ClipRRect(borderRadius:BorderRadius.circular(20),child:LinearProgressIndicator(value:progress,minHeight:9,backgroundColor:const Color(0xFFE1EAF7))),
+        const SizedBox(height:6),
+        Text(tasks.isEmpty?'هنوز کاری ثبت نکردی.':'${(progress*100).round()}٪ تکمیل شده',style:const TextStyle(fontSize:12,color:Color(0xFF536782))),
+      ])),
       const SizedBox(height:12),
+      TextField(onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'جست‌وجوی عنوان یا توضیحات')),
+      const SizedBox(height:10),
+      Wrap(spacing:8,runSpacing:8,children:[
+        for(final item in const [('all','همه'),('open','باز'),('done','انجام‌شده'),('overdue','عقب‌افتاده')])
+          ChoiceChip(label:Text(item.$2),selected:filter==item.$1,onSelected:(_)=>setState(()=>filter=item.$1)),
+      ]),
       if(loading)const LinearProgressIndicator(),
-      if(loadError!=null&&!loading)InfoCard(icon:Icons.cloud_off,title:'بارگذاری تسک‌ها ناموفق بود',body:loadError!),
-      if(!loading&&loadError==null&&tasks.isEmpty)const InfoCard(icon:Icons.task_alt,title:'هنوز تسکی نداری',body:'با دکمه + اولین تسکت را بساز.'),
-      ...tasks.map((task){
-        final id=task['id']?.toString()??'',busy=busyIds.contains(id);
-        return Padding(padding:const EdgeInsets.only(bottom:8),child:GlassPanel(child:Row(children:[
-          Checkbox(value:task['is_done']==true,onChanged:busy?null:(_)=>toggle(task)),
-          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(task['title']?.toString()??'',style:TextStyle(fontWeight:FontWeight.bold,decoration:task['is_done']==true?TextDecoration.lineThrough:null)),
-            if((task['description']?.toString()??'').isNotEmpty)Text(task['description'].toString(),style:const TextStyle(color:Color(0xFF536782))),
-            if(task['due_at']!=null)Text('مهلت: ${task['due_at']}',style:const TextStyle(fontSize:11,color:Color(0xFF536782))),
-          ])),
-          if(busy)const SizedBox(width:36,height:36,child:Padding(padding:EdgeInsets.all(8),child:CircularProgressIndicator(strokeWidth:2)))
-          else IconButton(onPressed:()=>remove(task),tooltip:'حذف',icon:const Icon(Icons.delete_outline,color:Colors.redAccent)),
+      if(loadError!=null&&!loading)InfoCard(icon:Icons.cloud_off,title:'بارگذاری ناموفق بود',body:loadError!),
+      if(!loading&&loadError==null&&visibleTasks.isEmpty)InfoCard(icon:Icons.task_alt,title:query.isEmpty?'چیزی در این فهرست نیست':'نتیجه‌ای پیدا نشد',body:query.isEmpty?'با دکمه تسک جدید یک کار اضافه کن.':'عبارت جست‌وجو یا فیلتر را تغییر بده.'),
+      ...visibleTasks.map((task){
+        final id=task['id']?.toString()??'',busy=busyIds.contains(id),done=task['is_done']==true;
+        final priority=task['priority']?.toString()??'normal';
+        final due=DateTime.tryParse(task['due_at']?.toString()??'');
+        final overdue=!done&&due!=null&&due.isBefore(DateTime.now());
+        return Padding(padding:const EdgeInsets.only(top:9),child,child:GlassPanel(child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Checkbox(value:done,onChanged:busy?null:(_)=>toggle(task)),
+          Expanded(child:Padding(padding:const EdgeInsets.only(top:12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(task['title']?.toString()??'',style:TextStyle(fontWeight:FontWeight.w800,decoration:done?TextDecoration.lineThrough:null,color:done?const Color(0xFF8190A5):null)),
+            if((task['description']?.toString()??'').isNotEmpty)Padding(padding:const EdgeInsets.only(top:4),child:Text(task['description'].toString(),style:const TextStyle(color:Color(0xFF536782),height:1.45))),
+            const SizedBox(height:8),
+            Wrap(spacing:7,runSpacing:6,children:[
+              _TaskTag(text:priorityLabel(priority),color:priorityColor(priority)),
+              _TaskTag(text:dateLabel(task['due_at']),color:overdue?Colors.redAccent:Colors.blueGrey),
+              if(overdue)const _TaskTag(text:'عقب‌افتاده',color:Colors.redAccent),
+              if(done)const _TaskTag(text:'تکمیل‌شده',color:Colors.green),
+            ]),
+          ]))),
+          Column(children:[
+            IconButton(tooltip:'ویرایش',onPressed:busy?null:()=>editTask(task),icon:const Icon(Icons.edit_outlined,color:electricBlue)),
+            if(busy)const SizedBox(width:32,height:32,child:Padding(padding:EdgeInsets.all(7),child:CircularProgressIndicator(strokeWidth:2)))
+            else IconButton(tooltip:'حذف',onPressed:()=>remove(task),icon:const Icon(Icons.delete_outline,color:Colors.redAccent)),
+          ]),
         ]))));
       }),
     ]);
   }
+}
+class _TaskTag extends StatelessWidget {
+  final String text; final Color color;
+  const _TaskTag({required this.text,required this.color});
+  @override Widget build(BuildContext context)=>Container(
+    padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),
+    decoration:BoxDecoration(color:color.withValues(alpha:.10),borderRadius:BorderRadius.circular(20),border:Border.all(color:color.withValues(alpha:.25))),
+    child:Text(text,style:TextStyle(fontSize:10,fontWeight:FontWeight.w700,color:color)),
+  );
 }
 
 class ProfilePage extends StatefulWidget {
