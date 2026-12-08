@@ -1002,78 +1002,103 @@ class _MessagesPageState extends State<MessagesPage> {
   }
 }
 
+
 class TasksPage extends StatefulWidget {
   final bool isGuest;
   const TasksPage({super.key, required this.isGuest});
   @override State<TasksPage> createState() => _TasksPageState();
 }
-
 class _TasksPageState extends State<TasksPage> {
-  List<Map<String, dynamic>> tasks = [];
-  bool loading = false;
-  Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
-    final session = Supabase.instance.client.auth.currentSession;
-    if (session == null) throw Exception('ورود لازم است');
-    final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
-    final response = get
-      ? await http.get(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'})
-      : await http.post(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {}));
-    final result = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'خطا');
-    return result;
+  List<Map<String,dynamic>> tasks=[];
+  bool loading=false,adding=false;
+  String? loadError;
+  final Set<String> busyIds={};
+  Future<Map<String,dynamic>> request(String action,{Map<String,dynamic>? data,bool get=false}) async {
+    final session=Supabase.instance.client.auth.currentSession;
+    if(session==null)throw Exception('ورود لازم است');
+    final uri=Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final response=get
+      ?await http.get(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}'}).timeout(const Duration(seconds:15))
+      :await http.post(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}','Content-Type':'application/json'},body:jsonEncode(data??{})).timeout(const Duration(seconds:15));
+    final decoded=jsonDecode(response.body);
+    if(decoded is! Map<String,dynamic>)throw Exception('پاسخ سرور معتبر نیست');
+    if(response.statusCode<200||response.statusCode>=300)throw Exception(decoded['error']?.toString()??'خطا در ارتباط با سرور');
+    return decoded;
   }
+  void showError(Object error){if(!mounted)return;ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(error.toString().replaceFirst('Exception: ','')),behavior:SnackBarBehavior.floating));}
   Future<void> refresh() async {
-    if (widget.isGuest) return;
-    setState(() => loading = true);
-    try {
-      final result = await request('tasks', get: true);
-      tasks = (result['tasks'] as List? ?? []).cast<Map<String, dynamic>>();
-    } catch (_) {}
-    if (mounted) setState(() => loading = false);
+    if(widget.isGuest||loading)return;
+    setState(()=>loading=true);loadError=null;
+    try{
+      final result=await request('tasks',get:true),raw=result['tasks'];
+      if(raw is! List)throw Exception('ساختار فهرست تسک‌ها نامعتبر است');
+      final loaded=raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+      if(mounted)setState(()=>tasks=loaded);
+    }catch(e){loadError=e.toString().replaceFirst('Exception: ','');showError(e);}
+    finally{if(mounted)setState(()=>loading=false);}
   }
   Future<void> addTask() async {
-    final title = TextEditingController(), description = TextEditingController();
-    final ok = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: const Text('تسک جدید'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان تسک')),
-        const SizedBox(height: 8),
-        TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'توضیحات')),
-      ]),
-      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('لغو')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('ساخت تسک'))],
-    ));
-    if (ok == true && title.text.trim().isNotEmpty) {
-      try { await request('tasks', data: {'operation':'create','title':title.text.trim(),'description':description.text.trim()}); await refresh(); }
-      catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
-    }
-    title.dispose(); description.dispose();
+    if(adding)return;
+    final title=TextEditingController(),description=TextEditingController();
+    try{
+      final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('تسک جدید'),
+        content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(controller:title,maxLength:100,textInputAction:TextInputAction.next,decoration:const InputDecoration(labelText:'عنوان تسک')),
+          const SizedBox(height:8),TextField(controller:description,maxLength:1000,maxLines:3,decoration:const InputDecoration(labelText:'توضیحات')),
+        ])),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ساخت تسک'))]));
+      if(ok!=true)return;
+      if(title.text.trim().isEmpty){showError('عنوان تسک را وارد کن.');return;}
+      setState(()=>adding=true);
+      await request('tasks',data:{'operation':'create','title':title.text.trim(),'description':description.text.trim()});
+      await refresh();
+    }catch(e){showError(e);}
+    finally{title.dispose();description.dispose();if(mounted)setState(()=>adding=false);}
   }
   Future<void> toggle(Map<String,dynamic> task) async {
-    await request('tasks', data: {'operation':'toggle','id':task['id']});
-    await refresh();
+    final id=task['id']?.toString()??'';
+    if(id.isEmpty||!busyIds.add(id))return;
+    if(mounted)setState((){});
+    try{await request('tasks',data:{'operation':'toggle','id':id});await refresh();}
+    catch(e){showError(e);}
+    finally{busyIds.remove(id);if(mounted)setState((){});}
   }
   Future<void> remove(Map<String,dynamic> task) async {
-    await request('tasks', data: {'operation':'delete','id':task['id']});
-    await refresh();
+    final id=task['id']?.toString()??'';
+    if(id.isEmpty||!busyIds.add(id))return;
+    try{
+      final confirm=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('حذف تسک'),content:Text('تسک «\${task['title']??''}» حذف شود؟'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
+      if(confirm!=true)return;
+      if(mounted)setState((){});
+      await request('tasks',data:{'operation':'delete','id':id});await refresh();
+    }catch(e){showError(e);}
+    finally{busyIds.remove(id);if(mounted)setState((){});}
   }
-  @override
-  void initState() { super.initState(); refresh(); }
-  @override
-  Widget build(BuildContext context) {
-    if (widget.isGuest) return const SectionPage(icon: Icons.checklist, title: 'تسک‌ها', subtitle: 'تسک‌ها برای حساب‌های واردشده هستند.', child: InfoCard(icon: Icons.lock, title: 'بخش خصوصی', body: 'برای ساخت و مدیریت تسک وارد حساب شو.'));
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Row(children: [const Expanded(child: Text('تسک‌های من', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold))), IconButton(onPressed: refresh, icon: const Icon(Icons.refresh)), IconButton(onPressed: addTask, icon: const Icon(Icons.add_circle, color: electricBlue, size: 30))]),
-      const SizedBox(height: 12),
-      if (loading) const Center(child: CircularProgressIndicator()),
-      if (!loading && tasks.isEmpty) const InfoCard(icon: Icons.task_alt, title: 'هنوز تسکی نداری', body: 'با دکمه + اولین تسکت را بساز.'),
-      ...tasks.map((task) => Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassPanel(child: Row(children: [
-        Checkbox(value: task['is_done'] == true, onChanged: (_) async { try { await toggle(task); } catch (_) {} }),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(task['title']?.toString() ?? '', style: TextStyle(fontWeight: FontWeight.bold, decoration: task['is_done'] == true ? TextDecoration.lineThrough : null)),
-          if ((task['description']?.toString() ?? '').isNotEmpty) Text(task['description'].toString(), style: const TextStyle(color: Color(0xFF536782))),
-        ])),
-        IconButton(onPressed: () async { try { await remove(task); } catch (_) {} }, icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
-      ])))),
+  @override void initState(){super.initState();refresh();}
+  @override Widget build(BuildContext context){
+    if(widget.isGuest)return const SectionPage(icon:Icons.checklist,title:'تسک‌ها',subtitle:'تسک‌ها برای حساب‌های واردشده هستند.',child:InfoCard(icon:Icons.lock,title:'بخش خصوصی',body:'برای ساخت و مدیریت تسک وارد حساب شو.'));
+    return ListView(padding:const EdgeInsets.all(20),children:[
+      Row(children:[const Expanded(child:Text('تسک‌های من',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold))),IconButton(onPressed:loading?null:refresh,tooltip:'تازه‌سازی',icon:const Icon(Icons.refresh)),IconButton(onPressed:adding?null:addTask,tooltip:'تسک جدید',icon:const Icon(Icons.add_circle,color:electricBlue,size:30))]),
+      const SizedBox(height:12),
+      if(loading)const LinearProgressIndicator(),
+      if(loadError!=null&&!loading)InfoCard(icon:Icons.cloud_off,title:'بارگذاری تسک‌ها ناموفق بود',body:loadError!),
+      if(!loading&&loadError==null&&tasks.isEmpty)const InfoCard(icon:Icons.task_alt,title:'هنوز تسکی نداری',body:'با دکمه + اولین تسکت را بساز.'),
+      ...tasks.map((task){
+        final id=task['id']?.toString()??'',busy=busyIds.contains(id);
+        return Padding(padding:const EdgeInsets.only(bottom:8),child:GlassPanel(child:Row(children:[
+          Checkbox(value:task['is_done']==true,onChanged:busy?null:(_)=>toggle(task)),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(task['title']?.toString()??'',style:TextStyle(fontWeight:FontWeight.bold,decoration:task['is_done']==true?TextDecoration.lineThrough:null)),
+            if((task['description']?.toString()??'').isNotEmpty)Text(task['description'].toString(),style:const TextStyle(color:Color(0xFF536782))),
+            if(task['due_at']!=null)Text('مهلت: \${task['due_at']}',style:const TextStyle(fontSize:11,color:Color(0xFF536782))),
+          ])),
+          if(busy)const SizedBox(width:36,height:36,child:Padding(padding:EdgeInsets.all(8),child:CircularProgressIndicator(strokeWidth:2)))
+          else IconButton(onPressed:()=>remove(task),tooltip:'حذف',icon:const Icon(Icons.delete_outline,color:Colors.redAccent)),
+        ]))));
+      }),
     ]);
   }
 }
@@ -1345,6 +1370,94 @@ class _OwnerAiSettingsPanelState extends State<OwnerAiSettingsPanel> {
     ]));
 }
 
+
+class _AdvertiserDraft {
+  _AdvertiserDraft({required this.id, required String text, this.enabled = true}) : controller = TextEditingController(text: text);
+  final String id; final TextEditingController controller; bool enabled;
+  void dispose() => controller.dispose();
+}
+class OwnerAdvertiserPanel extends StatefulWidget {
+  const OwnerAdvertiserPanel({super.key});
+  @override State<OwnerAdvertiserPanel> createState() => _OwnerAdvertiserPanelState();
+}
+class _OwnerAdvertiserPanelState extends State<OwnerAdvertiserPanel> {
+  final interval = TextEditingController(text:'30');
+  final List<_AdvertiserDraft> messages=[];
+  bool enabled=false,loading=false,saving=false;
+  String? notice,lastSent,nextSend;
+  List<Map<String,dynamic>> logs=[];
+  Future<Map<String,dynamic>> call(String action,{Map<String,dynamic>? body}) async {
+    final session=Supabase.instance.client.auth.currentSession;
+    if(session==null)throw Exception('ابتدا وارد حساب مالک شو');
+    final uri=Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final response=body==null
+      ?await http.get(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}'})
+      :await http.post(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}','Content-Type':'application/json'},body:jsonEncode(body));
+    final data=jsonDecode(response.body) as Map<String,dynamic>;
+    if(response.statusCode<200||response.statusCode>=300)throw Exception(data['error']?.toString()??'درخواست ناموفق بود');
+    return data;
+  }
+  String fmt(dynamic value){
+    if(value==null)return '—';
+    final d=DateTime.tryParse(value.toString())?.toLocal(); if(d==null)return '—';
+    return '\${d.year}/\${d.month.toString().padLeft(2,'0')}/\${d.day.toString().padLeft(2,'0')} \${d.hour.toString().padLeft(2,'0')}:\${d.minute.toString().padLeft(2,'0')}';
+  }
+  Future<void> load() async {
+    setState(()=>loading=true);
+    try{
+      final r=await call('advertiser-settings'),s=r['settings'] as Map<String,dynamic>???{};
+      enabled=s['enabled']==true; interval.text=(s['interval_minutes']??30).toString();
+      for(final m in messages){m.dispose();} messages.clear();
+      final loaded=s['messages'] as List? ?? [];
+      if(loaded.isEmpty){
+        messages.add(_AdvertiserDraft(id:'welcome-a',text:'🔥 NEXUSCRAFT؛ فقط یک سرور ماینکرفت نیست! 🔥\\n\\n🎮 دنیای ماینکرفت، با امکاناتی فراتر از تصورت!\\n\\n💎 Nexuscraft با تجربه‌ای متفاوت، امکانات جذاب و جامعه‌ای از پلیرهای ماینکرفت منتظرته!\\n\\n⚡ ورود به دنیای ماجراجویی 👥 تعامل با پلیرهای دیگر 🛠️ امکانات مدیریتی و سیستمی پیشرفته 🌐 پشتیبانی از نسخه‌های مختلف ماینکرفت\\n\\nادرس کانالمون! :@NexsusCraft_IR'));
+        messages.add(_AdvertiserDraft(id:'welcome-b',text:'اگر هنوز موفق به نصب و خبردار شدن از برنامه نکسوس کرفت نشدید همین حالا از کانال نکسوس کرفت اقدام کنید!\\n\\n@NexsusCraft_IR'));
+      }else{
+        for(final raw in loaded){if(raw is Map)messages.add(_AdvertiserDraft(id:raw['id']?.toString()??DateTime.now().microsecondsSinceEpoch.toString(),text:raw['text']?.toString()??'',enabled:raw['enabled']!=false));}
+      }
+      lastSent=s['last_sent_at']?.toString(); nextSend=s['next_send_at']?.toString();
+      logs=(s['logs'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+      notice=null;
+    }catch(e){notice=e.toString().replaceFirst('Exception: ','');}
+    if(mounted)setState(()=>loading=false);
+  }
+  void add(){setState(()=>messages.add(_AdvertiserDraft(id:DateTime.now().microsecondsSinceEpoch.toString(),text:'پیام تبلیغاتی جدید')));}
+  void move(int i,int delta){final n=i+delta;if(n<0||n>=messages.length)return;setState(()=>messages.insert(n,messages.removeAt(i)));}
+  Future<void> save() async{
+    final mins=int.tryParse(interval.text.trim());
+    if(mins==null||mins<1||mins>1440){setState(()=>notice='فاصله ارسال باید بین ۱ تا ۱۴۴۰ دقیقه باشد.');return;}
+    if(messages.any((m)=>m.controller.text.trim().isEmpty||m.controller.text.trim().length>2000)){setState(()=>notice='متن پیام باید بین ۱ تا ۲۰۰۰ کاراکتر باشد.');return;}
+    if(enabled&&!messages.any((m)=>m.enabled)){setState(()=>notice='حداقل یک پیام را فعال کن.');return;}
+    setState(()=>saving=true);
+    try{
+      await call('advertiser-save',body:{'enabled':enabled,'interval_minutes':mins,'messages':messages.map((m)=>{'id':m.id,'text':m.controller.text.trim(),'enabled':m.enabled}).toList()});
+      await load(); if(mounted)setState(()=>notice='تنظیمات ربات ذخیره شد.');
+    }catch(e){if(mounted)setState(()=>notice=e.toString().replaceFirst('Exception: ',''));}
+    if(mounted)setState(()=>saving=false);
+  }
+  @override void initState(){super.initState();load();}
+  @override void dispose(){interval.dispose();for(final m in messages){m.dispose();}super.dispose();}
+  @override Widget build(BuildContext context)=>GlassPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    const Row(children:[Icon(Icons.campaign,color:electricBlue),SizedBox(width:8),Expanded(child:Text('ربات تبلیغاتی سرور',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)))]),
+    const SizedBox(height:6),
+    const Text('ارسال خودکار در چت عمومی سرور توسط پلاگین NexusBridge. ترتیب فهرست، ترتیب چرخش پیام‌هاست.',style:TextStyle(color:Color(0xFF536782),fontSize:12,height:1.5)),
+    if(loading)const LinearProgressIndicator(),
+    SwitchListTile(contentPadding:EdgeInsets.zero,value:enabled,onChanged:loading||saving?null:(v)=>setState(()=>enabled=v),title:Text(enabled?'ربات روشن است':'ربات خاموش است')),
+    TextField(controller:interval,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'فاصله ارسال (دقیقه)',helperText:'پیش‌فرض ۳۰ دقیقه')),
+    Row(children:[const Expanded(child:Text('پیام‌ها',style:TextStyle(fontWeight:FontWeight.w800))),TextButton.icon(onPressed:loading||saving?null:add,icon:const Icon(Icons.add),label:const Text('افزودن'))]),
+    for(var i=0;i<messages.length;i++)Card(color:const Color(0xFFF4F8FF),child:Padding(padding:const EdgeInsets.all(10),child:Column(children:[
+      Row(children:[Text('پیام \${i+1}',style:const TextStyle(fontWeight:FontWeight.w700)),const Spacer(),IconButton(onPressed:i==0?null:()=>move(i,-1),icon:const Icon(Icons.arrow_upward,size:18)),IconButton(onPressed:i==messages.length-1?null:()=>move(i,1),icon:const Icon(Icons.arrow_downward,size:18)),IconButton(onPressed:()=>setState(()=>messages.removeAt(i).dispose()),icon:const Icon(Icons.delete_outline,color:Colors.red))]),
+      TextField(controller:messages[i].controller,maxLines:4,minLines:2,maxLength:2000,decoration:const InputDecoration(hintText:'متن پیام')),
+      SwitchListTile(dense:true,contentPadding:EdgeInsets.zero,value:messages[i].enabled,onChanged:(v)=>setState(()=>messages[i].enabled=v),title:const Text('فعال در چرخش')),
+    ]))),
+    FilledButton.icon(onPressed:saving||loading?null:save,icon:const Icon(Icons.save),label:Text(saving?'در حال ذخیره...':'ذخیره تنظیمات')),
+    TextButton.icon(onPressed:loading||saving?null:load,icon:const Icon(Icons.refresh),label:const Text('بارگذاری دوباره')),
+    Text('آخرین ارسال: \${fmt(lastSent)}',style:const TextStyle(fontSize:12,color:Color(0xFF536782))),
+    Text('ارسال بعدی: \${fmt(nextSend)}',style:const TextStyle(fontSize:12,color:Color(0xFF536782))),
+    if(logs.isNotEmpty)...[const Text('گزارش ارسال‌ها',style:TextStyle(fontWeight:FontWeight.w800)),...logs.take(5).map((l)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Icon(l['status']=='sent'?Icons.check_circle:Icons.error_outline,color:l['status']=='sent'?Colors.green:Colors.red),title:Text((l['message_text']??'').toString(),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('\${fmt(l['sent_at'])} • \${l['detail']??l['status']}')))],
+    if(notice!=null)Text(notice!,style:TextStyle(color:notice!.contains('ذخیره شد')?Colors.green:Colors.redAccent)),
+  ]));
+}
 class OwnerControlPanel extends StatefulWidget {
   const OwnerControlPanel({super.key});
   @override State<OwnerControlPanel> createState() => _OwnerControlPanelState();
@@ -1464,7 +1577,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
       const Text('Only reserved nexus_* groups are managed.',style:TextStyle(fontSize:12,color:Color(0xFF536782))),
     ])),
     const SizedBox(height:12),
-    const OwnerAiSettingsPanel(),
+    const OwnerAdvertiserPanel(),\n    const SizedBox(height:12),\n    const OwnerAiSettingsPanel(),
     if(message!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(message!,style:const TextStyle(color:Color(0xFF8DBBFF)))),
   ]);
 }
