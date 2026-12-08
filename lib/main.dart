@@ -1318,7 +1318,7 @@ class _TasksPageState extends State<TasksPage> {
             if(busy)const SizedBox(width:32,height:32,child:Padding(padding:EdgeInsets.all(7),child:CircularProgressIndicator(strokeWidth:2)))
             else IconButton(tooltip:'حذف',onPressed:()=>remove(task),icon:const Icon(Icons.delete_outline,color:Colors.redAccent)),
           ]),
-        ]))));
+        ])));
       }),
     ]);
   }
