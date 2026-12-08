@@ -1255,6 +1255,96 @@ class GlassPanel extends StatelessWidget {
   );
 }
 
+
+class OwnerAiSettingsPanel extends StatefulWidget {
+  const OwnerAiSettingsPanel({super.key});
+  @override State<OwnerAiSettingsPanel> createState() => _OwnerAiSettingsPanelState();
+}
+class _OwnerAiSettingsPanelState extends State<OwnerAiSettingsPanel> {
+  final apiKey = TextEditingController();
+  final model = TextEditingController(text: 'openrouter/free');
+  final temperature = TextEditingController(text: '0.30');
+  final maxTokens = TextEditingController(text: '700');
+  bool enabled = false, configured = false, loading = false, saving = false, testing = false;
+  String? message;
+  Future<Map<String,dynamic>> call(String action,{Map<String,dynamic>? body}) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) throw Exception('ابتدا وارد حساب مالک شو');
+    final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final response = body == null
+      ? await http.get(uri, headers: {'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}'})
+      : await http.post(uri, headers: {'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}','Content-Type':'application/json'}, body:jsonEncode(body));
+    final data = jsonDecode(response.body) as Map<String,dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['error']?.toString() ?? 'درخواست ناموفق بود');
+    }
+    return data;
+  }
+  Future<void> load() async {
+    setState(() { loading = true; message = null; });
+    try {
+      final data = await call('ai-settings');
+      final s = data['settings'] as Map<String,dynamic>? ?? {};
+      enabled = s['enabled'] == true;
+      configured = s['api_key_configured'] == true;
+      model.text = s['model']?.toString() ?? 'openrouter/free';
+      temperature.text = (s['temperature'] ?? 0.30).toString();
+      maxTokens.text = (s['max_tokens'] ?? 700).toString();
+    } catch (e) { message = e.toString().replaceFirst('Exception: ',''); }
+    if (mounted) setState(() { loading = false; });
+  }
+  Future<void> save() async {
+    final t = double.tryParse(temperature.text.trim());
+    final m = int.tryParse(maxTokens.text.trim());
+    if (t == null || t < 0 || t > 2 || m == null || m < 32 || m > 4096 || model.text.trim().isEmpty) {
+      setState(() => message = 'مدل، دما (۰ تا ۲) و حداکثر توکن (۳۲ تا ۴۰۹۶) را درست وارد کن.');
+      return;
+    }
+    setState(() { saving = true; message = null; });
+    try {
+      final result = await call('ai-settings-save', body: {
+        'enabled': enabled, 'model': model.text.trim(), 'temperature': t,
+        'max_tokens': m, 'api_key': apiKey.text.trim(),
+      });
+      configured = result['api_key_configured'] == true;
+      apiKey.clear();
+      message = 'تنظیمات با موفقیت ذخیره شد.';
+    } catch (e) { message = e.toString().replaceFirst('Exception: ',''); }
+    if (mounted) setState(() { saving = false; });
+  }
+  Future<void> test() async {
+    setState(() { testing = true; message = null; });
+    try {
+      final result = await call('ai-test', body: {});
+      message = 'اتصال موفق است؛ مدل پاسخ داد: ${result['model'] ?? model.text.trim()}';
+    } catch (e) { message = 'تست اتصال ناموفق: ${e.toString().replaceFirst('Exception: ','')}'; }
+    if (mounted) setState(() { testing = false; });
+  }
+  @override void initState() { super.initState(); load(); }
+  @override void dispose() { apiKey.dispose(); model.dispose(); temperature.dispose(); maxTokens.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => GlassPanel(child:Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Row(children:[Icon(Icons.auto_awesome,color:electricBlue),SizedBox(width:8),Expanded(child:Text('تنظیمات هوش مصنوعی راهنما',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)))]),
+      const SizedBox(height:6),
+      const Text('کلید OpenRouter به‌صورت رمزنگاری‌شده در بک‌اند ذخیره می‌شود و هرگز به برنامه برگردانده نمی‌شود.',style:TextStyle(color:Color(0xFF536782),height:1.5,fontSize:12)),
+      if (loading) const LinearProgressIndicator(),
+      SwitchListTile(contentPadding:EdgeInsets.zero,value:enabled,onChanged:loading||saving?null:(v)=>setState(()=>enabled=v),title:Text(enabled?'هوش مصنوعی فعال است':'هوش مصنوعی غیرفعال است')),
+      TextField(controller:apiKey,obscureText:true,textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:'OpenRouter API Key',hintText:configured?'کلید ذخیره شده؛ برای تعویض، کلید جدید وارد کن':'sk-or-v1-…',suffixIcon:Icon(configured?Icons.verified_user:Icons.key))),
+      Align(alignment:Alignment.centerRight,child:Text(configured?'کلید رمزنگاری‌شده ذخیره شده':'هنوز کلیدی ذخیره نشده',style:TextStyle(fontSize:12,color:configured?Colors.green:Color(0xFF536782)))),
+      TextField(controller:model,textDirection:TextDirection.ltr,decoration:const InputDecoration(labelText:'مدل OpenRouter',hintText:'openrouter/free')),
+      Row(children:[
+        Expanded(child:TextField(controller:temperature,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Temperature (0 تا 2)'))),
+        const SizedBox(width:10),
+        Expanded(child:TextField(controller:maxTokens,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'حداکثر توکن (32 تا 4096)'))),
+      ]),
+      const SizedBox(height:10),
+      FilledButton.icon(onPressed:saving||loading?null:save,icon:const Icon(Icons.save),label:Text(saving?'در حال ذخیره...':'ذخیره تنظیمات')),
+      OutlinedButton.icon(onPressed:testing||loading||!configured?null:test,icon:const Icon(Icons.network_check),label:Text(testing?'در حال آزمایش...':'تست اتصال OpenRouter')),
+      TextButton.icon(onPressed:loading||saving?null:load,icon:const Icon(Icons.refresh),label:const Text('بارگذاری دوباره')),
+      if (message != null) Padding(padding:const EdgeInsets.only(top:8),child:Text(message!,style:TextStyle(color:message!.contains('موفق')?Colors.green:Color(0xFF1769D2)))),
+    ]));
+}
+
 class OwnerControlPanel extends StatefulWidget {
   const OwnerControlPanel({super.key});
   @override State<OwnerControlPanel> createState() => _OwnerControlPanelState();
@@ -1373,6 +1463,8 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
       FilledButton(onPressed:saving?null:applyPermission,child:Text(saving?'Applying...':'Apply permission')),
       const Text('Only reserved nexus_* groups are managed.',style:TextStyle(fontSize:12,color:Color(0xFF536782))),
     ])),
+    const SizedBox(height:12),
+    const OwnerAiSettingsPanel(),
     if(message!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(message!,style:const TextStyle(color:Color(0xFF8DBBFF)))),
   ]);
 }
