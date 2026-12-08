@@ -421,7 +421,8 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
             SizedBox(height:270,child:ListView.builder(
               itemCount:aiMessages.length,
               itemBuilder:(context,index){
-                final item=aiMessages[index],mine=item['role']=='user';
+                final item = aiMessages[index];
+                final mine = item['role'] == 'user';
                 return Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
                   constraints:const BoxConstraints(maxWidth:310),
                   margin:const EdgeInsets.symmetric(vertical:4),
@@ -1171,7 +1172,7 @@ class _TasksPageState extends State<TasksPage> {
           TextField(controller:description,maxLength:1000,maxLines:3,decoration:const InputDecoration(labelText:'توضیحات')),
           const SizedBox(height:8),
           DropdownButtonFormField<String>(
-            value:priority,
+            initialValue:priority,
             decoration:const InputDecoration(labelText:'اولویت'),
             items:const [
               DropdownMenuItem(value:'low',child:Text('کم')),
