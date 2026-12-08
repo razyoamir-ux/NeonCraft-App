@@ -1,4 +1,4 @@
-name: Build Nexus Craft Controller APK
+name: Build Nexus Craft Controller APK and Tests
 
 on:
   workflow_dispatch:
