@@ -1742,7 +1742,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
   Future<void> deleteFile(String file) async {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('حذف فایل؟'),content:Text('حذف $file? یک نسخه پشتیبان ساخته می‌شود.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Delete'))]));
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
     if(ok!=true)return;
     setState(()=>loading=true);
     try{await runOp('file_delete',{'path':file});message='حذف شد؛ نسخه پشتیبان ساخته شد.';if(editingPath==file){editingPath=null;content.clear();}await loadFiles();}
@@ -1777,7 +1777,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
       if(editingPath!=null)...[
         Text('ویرایش: $editingPath',style:const TextStyle(fontWeight:FontWeight.bold)),
         TextField(controller:content,minLines:7,maxLines:14,textDirection:TextDirection.ltr,style:const TextStyle(fontFamily:'monospace'),decoration:const InputDecoration(border:OutlineInputBorder())),
-        FilledButton.icon(onPressed:saving?null:saveFile,icon:const Icon(Icons.save),label:Text(saving?'Saving...':'ذخیره فایل')),
+        FilledButton.icon(onPressed:saving?null:saveFile,icon:const Icon(Icons.save),label:Text(saving?'در حال ذخیره...':'ذخیره فایل')),
       ]
     ])),
     const SizedBox(height:12),
