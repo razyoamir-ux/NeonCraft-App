@@ -1035,7 +1035,7 @@ class _TasksPageState extends State<TasksPage> {
       final result=await request('tasks',get:true),raw=result['tasks'];
       if(raw is! List)throw Exception('ساختار فهرست تسک‌ها نامعتبر است');
       final loaded=raw.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
-      if(mounted)setState(()=>{tasks=loaded,loadError=null});
+      if(mounted)setState(() { tasks=loaded; loadError=null; });
     }catch(e){if(mounted)setState(()=>loadError=e.toString().replaceFirst('Exception: ',''));showError(e);}
     finally{if(mounted)setState(()=>loading=false);}
   }
@@ -1174,7 +1174,7 @@ class _TasksPageState extends State<TasksPage> {
         final priority=task['priority']?.toString()??'normal';
         final due=DateTime.tryParse(task['due_at']?.toString()??'');
         final overdue=!done&&due!=null&&due.isBefore(DateTime.now());
-        return Padding(padding:const EdgeInsets.only(top:9),child,child:GlassPanel(child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        return Padding(padding:const EdgeInsets.only(top:9),child:GlassPanel(child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Checkbox(value:done,onChanged:busy?null:(_)=>toggle(task)),
           Expanded(child:Padding(padding:const EdgeInsets.only(top:12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(task['title']?.toString()??'',style:TextStyle(fontWeight:FontWeight.w800,decoration:done?TextDecoration.lineThrough:null,color:done?const Color(0xFF8190A5):null)),
