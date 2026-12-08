@@ -331,7 +331,8 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
       aiError = null;
     });
     try {
-      final history = aiMessages.skip((aiMessages.length - 8).clamp(0, aiMessages.length)).toList();
+      final historyStart = (aiMessages.length - 8).clamp(0, aiMessages.length).toInt();
+      final history = aiMessages.skip(historyStart).toList();
       final response = await http.post(
         Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=ai-chat'),
         headers: {'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}','Content-Type':'application/json'},
