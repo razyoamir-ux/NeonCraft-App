@@ -59,7 +59,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     private long maxMuteSeconds;
     private LuckPerms luckPerms;
     private final AtomicBoolean rankSyncRunning = new AtomicBoolean(false);
-    private final AtomicBoolean adminPollRunning = new AtomicBoolean(false);\n    private final AtomicBoolean advertiserPollRunning = new AtomicBoolean(false);
+    private final AtomicBoolean adminPollRunning = new AtomicBoolean(false);
+    private final AtomicBoolean advertiserPollRunning = new AtomicBoolean(false);
     private ServerFileManager fileManager;
 
     @Override
@@ -104,7 +105,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         long pollTicks = Math.max(20, getConfig().getLong("command-poll-seconds", 3) * 20);
         Bukkit.getScheduler().runTaskTimer(this, this::sendHeartbeat, 20L, heartbeatTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollCommands, 40L, pollTicks);
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdminCommands, 60L, pollTicks);\n        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdvertiser, 80L, Math.max(100L, pollTicks * 3L));
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdminCommands, 60L, pollTicks);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdvertiser, 80L, Math.max(100L, pollTicks * 3L));
     }
 
 
