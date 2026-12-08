@@ -1096,8 +1096,17 @@ class _TasksPageState extends State<TasksPage> {
       });
       await refresh();
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(task==null?'تسک ساخته شد.':'تسک ویرایش شد.')));
-    }catch(e){showError(e);}
-    finally{title.dispose();description.dispose();if(mounted)setState(()=>saving=false);}
+    } catch (error) {
+      showError(error);
+    } finally {
+      title.dispose();
+      description.dispose();
+      if (mounted) {
+        setState(() {
+          saving = false;
+        });
+      }
+    }
   }
   Future<void> toggle(Map<String,dynamic> task) async {
     final id=task['id']?.toString()??'';
