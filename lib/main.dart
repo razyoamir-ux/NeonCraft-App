@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -866,7 +867,13 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
         IconButton(onPressed: loading ? null : refresh, tooltip: 'تازه‌سازی', icon: const Icon(Icons.refresh)),
       ]),
       const SizedBox(height: 4),
-      const SelectableText('nexuscraft.tgmc.ir', style: TextStyle(color: Color(0xFF40536F))),
+      Row(children:[
+        const Expanded(child:SelectableText('nexuscraft.tgmc.ir',style:TextStyle(color:Color(0xFF40536F)))),
+        IconButton(tooltip:'کپی آدرس سرور',onPressed:(){
+          Clipboard.setData(const ClipboardData(text:'nexuscraft.tgmc.ir'));
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('آدرس سرور کپی شد.')));
+        },icon:const Icon(Icons.copy_rounded,size:18)),
+      ]),
       const SizedBox(height: 14),
       if (loading && s == null) const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator()))
       else if (s == null) Text(error ?? 'اطلاعات در دسترس نیست', style: const TextStyle(color: Colors.amberAccent))
@@ -1375,7 +1382,10 @@ class _ProfilePageState extends State<ProfilePage> {
     if (widget.isGuest) return SectionPage(icon: Icons.person_outline, title: 'پروفایل', subtitle: 'حالت مهمان', child: OutlinedButton.icon(onPressed: () => Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AuthPage()), (route) => false), icon: const Icon(Icons.login), label: const Text('ورود یا ساخت حساب')));
     final email = Supabase.instance.client.auth.currentUser?.email ?? 'کاربر';
     return ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('پروفایل و تنظیمات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+      Row(children:[
+        const Expanded(child:Text('پروفایل و تنظیمات',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold))),
+        IconButton(onPressed:loading?null:refresh,tooltip:'تازه‌سازی پروفایل',icon:const Icon(Icons.refresh)),
+      ]),
       const SizedBox(height: 12),
       GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(email, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -1391,7 +1401,13 @@ class _ProfilePageState extends State<ProfilePage> {
         Text(minecraftName == null || minecraftName!.isEmpty ? 'هنوز حساب بازی متصل نشده است.' : 'متصل‌شده: $minecraftName', style: const TextStyle(color: Color(0xFF40536F))),
         const SizedBox(height: 10),
         if (linkCode != null) ...[
-          SelectableText(linkCode!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, letterSpacing: 4, fontWeight: FontWeight.w900, color: Color(0xFF8DBBFF))),
+          Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+            SelectableText(linkCode!,textAlign:TextAlign.center,style:const TextStyle(fontSize:28,letterSpacing:4,fontWeight:FontWeight.w900,color:Color(0xFF1769D2))),
+            IconButton(tooltip:'کپی کد اتصال',onPressed:(){
+              Clipboard.setData(ClipboardData(text:linkCode!));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('کد اتصال کپی شد.')));
+            },icon:const Icon(Icons.copy_rounded)),
+          ]),
           const Text('داخل سرور اجرا کن: /nexus link CODE', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF40536F))),
           const Text('این کد فقط ۵ دقیقه اعتبار دارد و یک‌بار مصرف است.', textAlign: TextAlign.center, style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
         ],
