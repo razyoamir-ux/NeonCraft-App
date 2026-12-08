@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -18,6 +19,7 @@ Future<void> main() async {
   if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
     await Supabase.initialize(
       url: supabaseUrl,
+      // ignore: deprecated_member_use
       anonKey: supabaseAnonKey,
       authOptions: const FlutterAuthClientOptions(
         // PKCE keeps the email-confirmation callback tied to the signup
@@ -568,9 +570,11 @@ class _ManagementPageState extends State<ManagementPage> {
       ).timeout(const Duration(seconds: 15));
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode == 202 && data['ok'] == true) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('فرمان با موفقیت در صف اجرا قرار گرفت.')),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('فرمان با موفقیت در صف اجرا قرار گرفت.')),
+          );
+        }
         player.clear();
         reason.clear();
       } else {
@@ -580,9 +584,11 @@ class _ManagementPageState extends State<ManagementPage> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ارتباط با سرور برقرار نشد.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('ارتباط با سرور برقرار نشد.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -605,7 +611,7 @@ class _ManagementPageState extends State<ManagementPage> {
       const SizedBox(height: 18),
       GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         DropdownButtonFormField<String>(
-          value: action,
+          initialValue: action,
           decoration: const InputDecoration(labelText: 'نوع عملیات'),
           items: actions.map((item) => DropdownMenuItem(value: item, child: Text(label(item)))).toList(),
           onChanged: busy ? null : (value) => setState(() => action = value ?? actions.first),
@@ -632,7 +638,7 @@ class _ManagementPageState extends State<ManagementPage> {
           if (ranksLoading) const Center(child: CircularProgressIndicator()),
           if (!ranksLoading && ranks.isEmpty) const Text('فهرست رتبه‌ها در دسترس نیست؛ دوباره بارگذاری کن.', style: TextStyle(color: Color(0xFF536782))),
           if (ranks.isNotEmpty) DropdownButtonFormField<String>(
-            value: selectedRank,
+            initialValue: selectedRank,
             decoration: const InputDecoration(labelText: 'رتبه'),
             items: ranks.map((r) => DropdownMenuItem<String>(
               value: r['rank_key']?.toString(),
