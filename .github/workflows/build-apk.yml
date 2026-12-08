@@ -38,6 +38,8 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
+      - name: Analyze Flutter project
+        run: flutter analyze --no-pub
       - name: Build debug APK
         run: flutter build apk --debug --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
       - name: Upload APK
