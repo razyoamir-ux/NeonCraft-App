@@ -1577,7 +1577,9 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
       const Text('Only reserved nexus_* groups are managed.',style:TextStyle(fontSize:12,color:Color(0xFF536782))),
     ])),
     const SizedBox(height:12),
-    const OwnerAdvertiserPanel(),\n    const SizedBox(height:12),\n    const OwnerAiSettingsPanel(),
+    const OwnerAdvertiserPanel(),
+    const SizedBox(height:12),
+    const OwnerAiSettingsPanel(),
     if(message!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(message!,style:const TextStyle(color:Color(0xFF8DBBFF)))),
   ]);
 }
