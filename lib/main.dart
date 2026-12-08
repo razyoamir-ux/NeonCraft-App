@@ -1018,8 +1018,8 @@ class _TasksPageState extends State<TasksPage> {
     if(session==null)throw Exception('ورود لازم است');
     final uri=Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final response=get
-      ?await http.get(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}'}).timeout(const Duration(seconds:15))
-      :await http.post(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}','Content-Type':'application/json'},body:jsonEncode(data??{})).timeout(const Duration(seconds:15));
+      ?await http.get(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}'}).timeout(const Duration(seconds:15))
+      :await http.post(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}','Content-Type':'application/json'},body:jsonEncode(data??{})).timeout(const Duration(seconds:15));
     final decoded=jsonDecode(response.body);
     if(decoded is! Map<String,dynamic>)throw Exception('پاسخ سرور معتبر نیست');
     if(response.statusCode<200||response.statusCode>=300)throw Exception(decoded['error']?.toString()??'خطا در ارتباط با سرور');
@@ -1069,7 +1069,7 @@ class _TasksPageState extends State<TasksPage> {
     if(id.isEmpty||!busyIds.add(id))return;
     try{
       final confirm=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        title:const Text('حذف تسک'),content:Text('تسک «\${task['title']??''}» حذف شود؟'),
+        title:const Text('حذف تسک'),content:Text('تسک «${task['title']??''}» حذف شود؟'),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
       if(confirm!=true)return;
       if(mounted)setState((){});
@@ -1093,7 +1093,7 @@ class _TasksPageState extends State<TasksPage> {
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(task['title']?.toString()??'',style:TextStyle(fontWeight:FontWeight.bold,decoration:task['is_done']==true?TextDecoration.lineThrough:null)),
             if((task['description']?.toString()??'').isNotEmpty)Text(task['description'].toString(),style:const TextStyle(color:Color(0xFF536782))),
-            if(task['due_at']!=null)Text('مهلت: \${task['due_at']}',style:const TextStyle(fontSize:11,color:Color(0xFF536782))),
+            if(task['due_at']!=null)Text('مهلت: ${task['due_at']}',style:const TextStyle(fontSize:11,color:Color(0xFF536782))),
           ])),
           if(busy)const SizedBox(width:36,height:36,child:Padding(padding:EdgeInsets.all(8),child:CircularProgressIndicator(strokeWidth:2)))
           else IconButton(onPressed:()=>remove(task),tooltip:'حذف',icon:const Icon(Icons.delete_outline,color:Colors.redAccent)),
@@ -1391,8 +1391,8 @@ class _OwnerAdvertiserPanelState extends State<OwnerAdvertiserPanel> {
     if(session==null)throw Exception('ابتدا وارد حساب مالک شو');
     final uri=Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final response=body==null
-      ?await http.get(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}'})
-      :await http.post(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer \${session.accessToken}','Content-Type':'application/json'},body:jsonEncode(body));
+      ?await http.get(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}'})
+      :await http.post(uri,headers:{'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}','Content-Type':'application/json'},body:jsonEncode(body));
     final data=jsonDecode(response.body) as Map<String,dynamic>;
     if(response.statusCode<200||response.statusCode>=300)throw Exception(data['error']?.toString()??'درخواست ناموفق بود');
     return data;
@@ -1400,18 +1400,18 @@ class _OwnerAdvertiserPanelState extends State<OwnerAdvertiserPanel> {
   String fmt(dynamic value){
     if(value==null)return '—';
     final d=DateTime.tryParse(value.toString())?.toLocal(); if(d==null)return '—';
-    return '\${d.year}/\${d.month.toString().padLeft(2,'0')}/\${d.day.toString().padLeft(2,'0')} \${d.hour.toString().padLeft(2,'0')}:\${d.minute.toString().padLeft(2,'0')}';
+    return '${d.year}/${d.month.toString().padLeft(2,'0')}/${d.day.toString().padLeft(2,'0')} ${d.hour.toString().padLeft(2,'0')}:${d.minute.toString().padLeft(2,'0')}';
   }
   Future<void> load() async {
     setState(()=>loading=true);
     try{
-      final r=await call('advertiser-settings'),s=r['settings'] as Map<String,dynamic>???{};
+      final r=await call('advertiser-settings'),s=r['settings'] as Map<String,dynamic>? ?? {};
       enabled=s['enabled']==true; interval.text=(s['interval_minutes']??30).toString();
       for(final m in messages){m.dispose();} messages.clear();
       final loaded=s['messages'] as List? ?? [];
       if(loaded.isEmpty){
-        messages.add(_AdvertiserDraft(id:'welcome-a',text:'🔥 NEXUSCRAFT؛ فقط یک سرور ماینکرفت نیست! 🔥\\n\\n🎮 دنیای ماینکرفت، با امکاناتی فراتر از تصورت!\\n\\n💎 Nexuscraft با تجربه‌ای متفاوت، امکانات جذاب و جامعه‌ای از پلیرهای ماینکرفت منتظرته!\\n\\n⚡ ورود به دنیای ماجراجویی 👥 تعامل با پلیرهای دیگر 🛠️ امکانات مدیریتی و سیستمی پیشرفته 🌐 پشتیبانی از نسخه‌های مختلف ماینکرفت\\n\\nادرس کانالمون! :@NexsusCraft_IR'));
-        messages.add(_AdvertiserDraft(id:'welcome-b',text:'اگر هنوز موفق به نصب و خبردار شدن از برنامه نکسوس کرفت نشدید همین حالا از کانال نکسوس کرفت اقدام کنید!\\n\\n@NexsusCraft_IR'));
+        messages.add(_AdvertiserDraft(id:'welcome-a',text:'🔥 NEXUSCRAFT؛ فقط یک سرور ماینکرفت نیست! 🔥\n\n🎮 دنیای ماینکرفت، با امکاناتی فراتر از تصورت!\n\n💎 Nexuscraft با تجربه‌ای متفاوت، امکانات جذاب و جامعه‌ای از پلیرهای ماینکرفت منتظرته!\n\n⚡ ورود به دنیای ماجراجویی 👥 تعامل با پلیرهای دیگر 🛠️ امکانات مدیریتی و سیستمی پیشرفته 🌐 پشتیبانی از نسخه‌های مختلف ماینکرفت\n\nادرس کانالمون! :@NexsusCraft_IR'));
+        messages.add(_AdvertiserDraft(id:'welcome-b',text:'اگر هنوز موفق به نصب و خبردار شدن از برنامه نکسوس کرفت نشدید همین حالا از کانال نکسوس کرفت اقدام کنید!\n\n@NexsusCraft_IR'));
       }else{
         for(final raw in loaded){if(raw is Map)messages.add(_AdvertiserDraft(id:raw['id']?.toString()??DateTime.now().microsecondsSinceEpoch.toString(),text:raw['text']?.toString()??'',enabled:raw['enabled']!=false));}
       }
@@ -1446,15 +1446,15 @@ class _OwnerAdvertiserPanelState extends State<OwnerAdvertiserPanel> {
     TextField(controller:interval,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'فاصله ارسال (دقیقه)',helperText:'پیش‌فرض ۳۰ دقیقه')),
     Row(children:[const Expanded(child:Text('پیام‌ها',style:TextStyle(fontWeight:FontWeight.w800))),TextButton.icon(onPressed:loading||saving?null:add,icon:const Icon(Icons.add),label:const Text('افزودن'))]),
     for(var i=0;i<messages.length;i++)Card(color:const Color(0xFFF4F8FF),child:Padding(padding:const EdgeInsets.all(10),child:Column(children:[
-      Row(children:[Text('پیام \${i+1}',style:const TextStyle(fontWeight:FontWeight.w700)),const Spacer(),IconButton(onPressed:i==0?null:()=>move(i,-1),icon:const Icon(Icons.arrow_upward,size:18)),IconButton(onPressed:i==messages.length-1?null:()=>move(i,1),icon:const Icon(Icons.arrow_downward,size:18)),IconButton(onPressed:()=>setState(()=>messages.removeAt(i).dispose()),icon:const Icon(Icons.delete_outline,color:Colors.red))]),
+      Row(children:[Text('پیام ${i+1}',style:const TextStyle(fontWeight:FontWeight.w700)),const Spacer(),IconButton(onPressed:i==0?null:()=>move(i,-1),icon:const Icon(Icons.arrow_upward,size:18)),IconButton(onPressed:i==messages.length-1?null:()=>move(i,1),icon:const Icon(Icons.arrow_downward,size:18)),IconButton(onPressed:()=>setState(()=>messages.removeAt(i).dispose()),icon:const Icon(Icons.delete_outline,color:Colors.red))]),
       TextField(controller:messages[i].controller,maxLines:4,minLines:2,maxLength:2000,decoration:const InputDecoration(hintText:'متن پیام')),
       SwitchListTile(dense:true,contentPadding:EdgeInsets.zero,value:messages[i].enabled,onChanged:(v)=>setState(()=>messages[i].enabled=v),title:const Text('فعال در چرخش')),
     ]))),
     FilledButton.icon(onPressed:saving||loading?null:save,icon:const Icon(Icons.save),label:Text(saving?'در حال ذخیره...':'ذخیره تنظیمات')),
     TextButton.icon(onPressed:loading||saving?null:load,icon:const Icon(Icons.refresh),label:const Text('بارگذاری دوباره')),
-    Text('آخرین ارسال: \${fmt(lastSent)}',style:const TextStyle(fontSize:12,color:Color(0xFF536782))),
-    Text('ارسال بعدی: \${fmt(nextSend)}',style:const TextStyle(fontSize:12,color:Color(0xFF536782))),
-    if(logs.isNotEmpty)...[const Text('گزارش ارسال‌ها',style:TextStyle(fontWeight:FontWeight.w800)),...logs.take(5).map((l)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Icon(l['status']=='sent'?Icons.check_circle:Icons.error_outline,color:l['status']=='sent'?Colors.green:Colors.red),title:Text((l['message_text']??'').toString(),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('\${fmt(l['sent_at'])} • \${l['detail']??l['status']}')))],
+    Text('آخرین ارسال: ${fmt(lastSent)}',style:const TextStyle(fontSize:12,color:Color(0xFF536782))),
+    Text('ارسال بعدی: ${fmt(nextSend)}',style:const TextStyle(fontSize:12,color:Color(0xFF536782))),
+    if(logs.isNotEmpty)...[const Text('گزارش ارسال‌ها',style:TextStyle(fontWeight:FontWeight.w800)),...logs.take(5).map((l)=>ListTile(dense:true,contentPadding:EdgeInsets.zero,leading:Icon(l['status']=='sent'?Icons.check_circle:Icons.error_outline,color:l['status']=='sent'?Colors.green:Colors.red),title:Text((l['message_text']??'').toString(),maxLines:2,overflow:TextOverflow.ellipsis),subtitle:Text('${fmt(l['sent_at'])} • ${l['detail']??l['status']}')))],
     if(notice!=null)Text(notice!,style:TextStyle(color:notice!.contains('ذخیره شد')?Colors.green:Colors.redAccent)),
   ]));
 }
