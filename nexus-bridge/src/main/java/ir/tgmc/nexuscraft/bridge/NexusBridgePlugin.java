@@ -59,7 +59,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     private long maxMuteSeconds;
     private LuckPerms luckPerms;
     private final AtomicBoolean rankSyncRunning = new AtomicBoolean(false);
-    private final AtomicBoolean adminPollRunning = new AtomicBoolean(false);
+    private final AtomicBoolean adminPollRunning = new AtomicBoolean(false);\n    private final AtomicBoolean advertiserPollRunning = new AtomicBoolean(false);
     private ServerFileManager fileManager;
 
     @Override
@@ -104,7 +104,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         long pollTicks = Math.max(20, getConfig().getLong("command-poll-seconds", 3) * 20);
         Bukkit.getScheduler().runTaskTimer(this, this::sendHeartbeat, 20L, heartbeatTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollCommands, 40L, pollTicks);
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdminCommands, 60L, pollTicks);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdminCommands, 60L, pollTicks);\n        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdvertiser, 80L, Math.max(100L, pollTicks * 3L));
     }
 
 
@@ -313,6 +313,43 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
                     }
                 })
                 .exceptionally(ex -> { getLogger().warning("Command poll failed: " + ex.getClass().getSimpleName()); return null; });
+    }
+
+
+    private void pollAdvertiser() {
+        if (!isConfigured() || !advertiserPollRunning.compareAndSet(false, true)) return;
+        JsonObject payload = new JsonObject();
+        payload.addProperty("serverId", serverId);
+        payload.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+        String body = GSON.toJson(payload);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=advertiser-poll"))
+                .timeout(Duration.ofSeconds(12)).header("Content-Type", "application/json")
+                .header("X-Nexus-Server", serverId).header("X-Nexus-Signature", hmac(body))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenAccept(response -> {
+            if (response.statusCode() != 200) return;
+            String signature = response.headers().firstValue("X-Nexus-Signature").orElse("");
+            if (!constantTimeEquals(hmac(response.body()), signature)) {
+                getLogger().warning("Rejected unsigned advertiser response."); return;
+            }
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            if (!root.has("advertisement") || root.get("advertisement").isJsonNull()) return;
+            JsonObject ad = root.getAsJsonObject("advertisement");
+            String messageId = string(ad, "message_id"), messageText = string(ad, "message_text");
+            if (messageText.isBlank()) return;
+            Bukkit.getScheduler().runTask(this, () -> {
+                boolean success = false; String detail = "";
+                try { Bukkit.broadcastMessage(ChatColor.translateAlternateColorCodes('&', messageText)); success = true; }
+                catch (Exception ex) { detail = ex.getClass().getSimpleName(); getLogger().warning("Advertiser broadcast failed: " + detail); }
+                JsonObject log = new JsonObject();
+                log.addProperty("serverId", serverId); log.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+                log.addProperty("messageId", messageId); log.addProperty("messageText", messageText);
+                log.addProperty("success", success); log.addProperty("detail", detail);
+                postSigned("advertiser-log", log);
+                if (success) getLogger().info("Scheduled server advertisement sent.");
+            });
+        }).exceptionally(ex -> { getLogger().warning("Advertiser poll failed: " + ex.getClass().getSimpleName()); return null; })
+          .whenComplete((ignored, error) -> advertiserPollRunning.set(false));
     }
 
     private void pollAdminCommands() {
