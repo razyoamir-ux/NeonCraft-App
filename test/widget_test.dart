@@ -1,0 +1,11 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nexus_craft_controller/main.dart';
+
+void main() {
+  testWidgets('setup notice renders without backend configuration', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SetupNotice()));
+    expect(find.text('NEXUS CRAFT'), findsOneWidget);
+    expect(find.text('اتصال به سرویس احراز هویت تنظیم نشده است.'), findsOneWidget);
+  });
+}
