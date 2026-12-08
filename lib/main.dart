@@ -300,7 +300,11 @@ class SlimefunGuidePage extends StatefulWidget {
 
 class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
   final search = TextEditingController();
+  final aiInput = TextEditingController();
+  final List<Map<String,String>> aiMessages = [];
   String query = '';
+  String? aiError;
+  bool aiLoading = false;
 
   static const guides = <Map<String, String>>[
     {'title': 'شروع کار با Slimefun', 'category': 'شروع', 'body': 'ابتدا کتاب راهنمای Slimefun را از دستورها یا فروشگاه سرور تهیه کن. دستور ساخت هر دستگاه و مواد لازم را از راهنمای همان آیتم بررسی کن؛ دستورها و Recipeها ممکن است با تنظیمات Nexuscraft فرق داشته باشند.'},
@@ -312,8 +316,42 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
     {'title': 'برق و ماشین‌های Slimefun', 'category': 'Slimefun', 'body': 'ماشین‌های برقی به منبع انرژی، کابل و ورودی/خروجی درست نیاز دارند. نوع انرژی و Recipe دقیق را از آیتم‌گاید همین سرور بررسی کن و دستگاه را ابتدا در مقیاس کوچک آزمایش کن.'},
   ];
 
+  Future<void> askAi() async {
+    final question = aiInput.text.trim();
+    if (question.isEmpty || aiLoading) return;
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) {
+      setState(() => aiError = 'برای استفاده از راهنمای هوشمند وارد حساب شو.');
+      return;
+    }
+    setState(() {
+      aiMessages.add({'role':'user','content':question});
+      aiInput.clear();
+      aiLoading = true;
+      aiError = null;
+    });
+    try {
+      final history = aiMessages.skip((aiMessages.length - 8).clamp(0, aiMessages.length)).toList();
+      final response = await http.post(
+        Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=ai-chat'),
+        headers: {'apikey':supabaseAnonKey,'Authorization':'Bearer ${session.accessToken}','Content-Type':'application/json'},
+        body: jsonEncode({'messages':history}),
+      ).timeout(const Duration(seconds:35));
+      final data = jsonDecode(response.body) as Map<String,dynamic>;
+      if (response.statusCode < 200 || response.statusCode >= 300 || data['ok'] != true) {
+        final reason = data['error']?.toString() ?? 'پاسخ هوش مصنوعی دریافت نشد.';
+        throw Exception(reason);
+      }
+      if (mounted) setState(() => aiMessages.add({'role':'assistant','content':data['answer']?.toString() ?? 'پاسخی دریافت نشد.'}));
+    } catch (error) {
+      if (mounted) setState(() => aiError = error.toString().replaceFirst('Exception: ',''));
+    } finally {
+      if (mounted) setState(() => aiLoading = false);
+    }
+  }
+
   @override
-  void dispose() { search.dispose(); super.dispose(); }
+  void dispose() { search.dispose(); aiInput.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -352,18 +390,53 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
             )),
           )),
         const SizedBox(height: 12),
-        const GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(Icons.auto_awesome, color: electricBlue), SizedBox(width: 8), Text('راهنمای هوشمند نکسوس', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
-          SizedBox(height: 8),
-          Text('وضعیت: در حال توسعه', style: TextStyle(color: Color(0xFF1769D2), fontWeight: FontWeight.bold)),
-          SizedBox(height: 6),
-          Text('اتصال امن سرویس هوشمند و دانش اختصاصی سرور در حال آماده‌سازی است.', style: TextStyle(color: Color(0xFF536782), height: 1.6)),
-        ])),
-        const SizedBox(height: 12),
-        const GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(Icons.image_outlined, color: electricBlue), SizedBox(width: 8), Text('کارگاه تصویر', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
-          SizedBox(height: 8),
-          Text('بخش تولید تصویر در طراحی برنامه در نظر گرفته شده است؛ برای فعال‌سازی واقعی آن باید سرویس تولید تصویر و کلید امن سمت سرور متصل شود.', style: TextStyle(color: Color(0xFF40536F), height: 1.6)),
+        GlassPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Row(children: [
+            Icon(Icons.auto_awesome, color: electricBlue, size: 25),
+            SizedBox(width: 8),
+            Expanded(child: Text('راهنمای هوشمند نکسوس', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18))),
+            _TaskTag(text:'AI',color:electricBlue),
+          ]),
+          const SizedBox(height: 6),
+          const Text('پرسش درباره Slimefun، ماشین‌ها، انرژی، کابل‌ها، فارم‌ها و اطلاعات تأییدشده سرور. کلید سرویس فقط روی بک‌اند نگهداری می‌شود.', style: TextStyle(color: Color(0xFF536782),height:1.5,fontSize:12)),
+          const SizedBox(height: 10),
+          if (aiMessages.isEmpty)
+            const SizedBox(height:125,child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+              Icon(Icons.forum_outlined,size:32,color:Color(0xFF8DBBFF)),
+              SizedBox(height:8),
+              Text('سؤالت را از راهنمای نکسوس بپرس',style:TextStyle(fontWeight:FontWeight.w700)),
+              Text('پاسخ‌ها با وضعیت ثبت‌شده سرور ترکیب می‌شوند.',style:TextStyle(fontSize:11,color:Color(0xFF536782))),
+            ])))
+          else
+            SizedBox(height:270,child:ListView.builder(
+              itemCount:aiMessages.length,
+              itemBuilder:(context,index){
+                final item=aiMessages[index],mine=item['role']=='user';
+                return Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
+                  constraints:const BoxConstraints(maxWidth:310),
+                  margin:const EdgeInsets.symmetric(vertical:4),
+                  padding:const EdgeInsets.all(12),
+                  decoration:BoxDecoration(
+                    color:mine?const Color(0xFFE7F0FF):const Color(0xFFF3F7FC),
+                    borderRadius:BorderRadius.circular(16),
+                    border:Border.all(color:mine?const Color(0xFFC5DAFA):const Color(0xFFE1EAF5)),
+                  ),
+                  child:Text(item['content']??'',style:const TextStyle(height:1.5,color:Color(0xFF243B59))),
+                ));
+              },
+            )),
+          if(aiLoading)const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Row(children:[SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)),SizedBox(width:8),Text('در حال فکر کردن...',style:TextStyle(color:Color(0xFF536782),fontSize:12))])),
+          if(aiError!=null)Padding(padding:const EdgeInsets.only(bottom:8),child:Text(aiError!,style:const TextStyle(color:Colors.redAccent,fontSize:12))),
+          Wrap(spacing:6,children:[
+            ActionChip(label:const Text('ماشین‌های برقی'),onPressed:aiLoading?null:()=>setState(()=>aiInput.text='ماشین‌های برقی Slimefun چطور کار می‌کنند؟')),
+            ActionChip(label:const Text('ساخت فارم'),onPressed:aiLoading?null:()=>setState(()=>aiInput.text='برای شروع یک فارم خودکار کم‌هزینه پیشنهاد بده.')),
+          ]),
+          const SizedBox(height:8),
+          Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+            Expanded(child:TextField(controller:aiInput,minLines:1,maxLines:4,maxLength:1200,onSubmitted:(_)=>askAi(),decoration:const InputDecoration(counterText:'',hintText:'سؤالت را بنویس...',isDense:true))),
+            const SizedBox(width:8),
+            IconButton.filled(onPressed:aiLoading?null:askAi,icon:const Icon(Icons.send_rounded),tooltip:'ارسال پرسش'),
+          ]),
         ])),
       ],
     );
