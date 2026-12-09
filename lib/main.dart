@@ -1049,6 +1049,7 @@ class _MessagesPageState extends State<MessagesPage> {
   List<Map<String, dynamic>> messages = [];
   bool loading = false, sending = false;
   String? error;
+  Timer? refreshTimer;
 
   Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
     final session = Supabase.instance.client.auth.currentSession;
@@ -1065,7 +1066,7 @@ class _MessagesPageState extends State<MessagesPage> {
   }
 
   Future<void> refresh() async {
-    if (widget.isGuest) return;
+    if (widget.isGuest || loading) return;
     setState(() { loading = true; error = null; });
     try {
       final result = await request('messages', get: true);
@@ -1080,7 +1081,7 @@ class _MessagesPageState extends State<MessagesPage> {
     try {
       await request('messages', data: {'recipientName': recipient.text.trim(), 'body': body.text.trim()});
       body.clear();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پیام ارسال شد.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پیام در صف تحویل ثبت شد؛ فقط گیرنده آن را در چت سرور می‌بیند.')));
       await refresh();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
@@ -1089,9 +1090,9 @@ class _MessagesPageState extends State<MessagesPage> {
   }
 
   @override
-  void initState() { super.initState(); refresh(); }
+  void initState() { super.initState(); refresh(); refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) => refresh()); }
   @override
-  void dispose() { recipient.dispose(); body.dispose(); super.dispose(); }
+  void dispose() { refreshTimer?.cancel(); recipient.dispose(); body.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -1120,6 +1121,18 @@ class _MessagesPageState extends State<MessagesPage> {
           Text(m['body']?.toString() ?? '', style: const TextStyle(height: 1.5)),
           const SizedBox(height: 5),
           Text(m['created_at']?.toString() ?? '', style: const TextStyle(color: Color(0xFF7C8BA0), fontSize: 10)),
+          if (sent) ...[
+            const SizedBox(height: 5),
+            Text(
+              switch (m['delivery_status']?.toString() ?? 'not_queued') {
+                'delivered' => 'تحویل‌شده به پلیر در سرور',
+                'queued' => 'در صف تحویل؛ هنگام آنلاین‌شدن پلیر ارسال می‌شود',
+                _ => 'وضعیت تحویل نامشخص',
+              },
+              style: TextStyle(fontSize: 11,
+                color: m['delivery_status'] == 'delivered' ? Colors.green : const Color(0xFF536782)),
+            ),
+          ],
         ])));
       }),
     ]);

@@ -85,6 +85,35 @@ async function requireUser(req: Request) {
   if (error || !data.user) return null;
   return data.user;
 }
+
+function fromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+async function aiEncryptionKey(): Promise<CryptoKey> {
+  if (BRIDGE_SECRET.length < 32) throw new Error("ai_encryption_not_configured");
+  const material = new TextEncoder().encode(`nexus-ai-settings-v1:${SERVER_ID}:${BRIDGE_SECRET}`);
+  const digest = await crypto.subtle.digest("SHA-256", material);
+  return await crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+async function encryptAiKey(plain: string): Promise<{ ciphertext: string; iv: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aiEncryptionKey(), new TextEncoder().encode(plain));
+  return { ciphertext: toBase64(new Uint8Array(encrypted)), iv: toBase64(iv) };
+}
+async function decryptAiKey(ciphertext: string, iv: string): Promise<string> {
+  const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(iv) }, await aiEncryptionKey(), fromBase64(ciphertext));
+  return new TextDecoder().decode(decrypted);
+}
+async function ownerUser(req: Request) {
+  const user = await requireUser(req);
+  if (!user) return { user: null, error: fail(401, "authentication_required") };
+  const { data: role, error } = await db!.rpc("nexus_get_user_role", { p_user_id: user.id });
+  if (error) return { user: null, error: fail(503, "role_lookup_failed") };
+  if (role !== "owner") return { user: null, error: fail(403, "owner_only") };
+  return { user, error: null };
+}
+
 function cleanText(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
@@ -170,16 +199,16 @@ Deno.serve(async (req: Request) => {
       }
       if (action === "tasks") {
         const { data, error } = await db.from("nexus_tasks")
-          .select("id,title,description,is_done,due_at,created_at")
+          .select("id,title,description,is_done,due_at,priority,created_at")
           .eq("user_id", user.id).order("created_at", { ascending: false }).limit(100);
         if (error) return fail(503, "tasks_lookup_failed");
         return json({ ok: true, tasks: data ?? [] });
       }
       const { data: inbox, error: inboxError } = await db.from("nexus_app_messages")
-        .select("id,sender_id,recipient_id,body,created_at,read_at")
+        .select("id,sender_id,recipient_id,body,created_at,read_at,delivery_status,delivered_at,delivery_error")
         .eq("recipient_id", user.id).order("created_at", { ascending: false }).limit(50);
       const { data: sent, error: sentError } = await db.from("nexus_app_messages")
-        .select("id,sender_id,recipient_id,body,created_at,read_at")
+        .select("id,sender_id,recipient_id,body,created_at,read_at,delivery_status,delivered_at,delivery_error")
         .eq("sender_id", user.id).order("created_at", { ascending: false }).limit(50);
       if (inboxError || sentError) return fail(503, "messages_lookup_failed");
       await db.from("nexus_app_messages").update({ read_at: new Date().toISOString() })
@@ -187,6 +216,34 @@ Deno.serve(async (req: Request) => {
       const messages = [...(inbox ?? []), ...(sent ?? [])]
         .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 80);
       return json({ ok: true, messages });
+    }
+
+
+
+    if (req.method === "GET" && action === "advertiser-settings") {
+      const auth = await ownerUser(req);
+      if (auth.error) return auth.error;
+      const { data, error } = await db.from("nexus_advertiser_settings").select("enabled,interval_minutes,messages,next_send_at,last_sent_at,rotation_index").eq("server_id", SERVER_ID).maybeSingle();
+      if (error) return fail(503, "advertiser_settings_unavailable");
+      const { data: logs, error: logError } = await db.from("nexus_advertiser_logs").select("message_text,status,detail,sent_at").eq("server_id", SERVER_ID).order("sent_at", { ascending: false }).limit(10);
+      if (logError) return fail(503, "advertiser_logs_unavailable");
+      return json({ ok: true, settings: { enabled: data?.enabled ?? false, interval_minutes: data?.interval_minutes ?? 30, messages: data?.messages ?? [], next_send_at: data?.next_send_at ?? null, last_sent_at: data?.last_sent_at ?? null, rotation_index: data?.rotation_index ?? 0, logs: logs ?? [] }});
+    }
+
+    if (req.method === "GET" && action === "ai-settings") {
+      const auth = await ownerUser(req);
+      if (auth.error) return auth.error;
+      const { data, error } = await db.from("nexus_ai_settings")
+        .select("enabled,model,temperature,max_tokens,api_key_ciphertext")
+        .eq("server_id", SERVER_ID).maybeSingle();
+      if (error) return fail(503, "ai_settings_unavailable");
+      return json({ ok: true, settings: {
+        enabled: data?.enabled ?? false,
+        model: data?.model ?? "openrouter/free",
+        temperature: data?.temperature ?? 0.30,
+        max_tokens: data?.max_tokens ?? 700,
+        api_key_configured: Boolean(data?.api_key_ciphertext),
+      }});
     }
 
     if (req.method === "GET" && action === "owner-admin-status") {
@@ -216,6 +273,224 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST") {
       const { raw, value } = await readJson(req);
 
+
+
+
+
+      if (action === "ai-chat") {
+        const user = await requireUser(req);
+        if (!user) return fail(401, "authentication_required");
+        const incoming = Array.isArray(value.messages) ? value.messages.slice(-8) : [];
+        if (incoming.length === 0 || incoming.length > 8) return fail(400, "messages_required");
+        const chatMessages: { role: "user" | "assistant"; content: string }[] = [];
+        for (const item of incoming) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) return fail(400, "invalid_message");
+          const row = item as Record<string, unknown>;
+          const role = row.role;
+          const content = typeof row.content === "string" ? row.content.trim() : "";
+          if ((role !== "user" && role !== "assistant") || !content || content.length > 1600) return fail(400, "invalid_message");
+          chatMessages.push({ role, content });
+        }
+        if (chatMessages[chatMessages.length - 1].role !== "user") return fail(400, "last_message_must_be_user");
+        const { data: settings, error: settingsError } = await db.from("nexus_ai_settings")
+          .select("enabled,model,temperature,max_tokens,api_key_ciphertext,api_key_iv")
+          .eq("server_id", SERVER_ID).maybeSingle();
+        if (settingsError) return fail(503, "ai_settings_unavailable");
+        if (!settings?.enabled) return fail(503, "ai_guide_disabled");
+        if (!settings.api_key_ciphertext || !settings.api_key_iv) return fail(503, "ai_key_not_configured");
+        let apiKey = "";
+        try { apiKey = await decryptAiKey(settings.api_key_ciphertext, settings.api_key_iv); }
+        catch { return fail(503, "ai_key_decryption_failed_reenter_key"); }
+        const { data: quotaAllowed, error: quotaError } = await db.rpc("nexus_consume_ai_quota", { p_user_id: user.id, p_daily_limit: 30 });
+        if (quotaError) return fail(503, "ai_quota_unavailable");
+        if (quotaAllowed !== true) return fail(429, "ai_daily_limit_reached");
+
+        const { data: server } = await db.from("nexus_server_status")
+          .select("server_name,is_online,online_players,max_players,minecraft_version,motd,player_names,updated_at")
+          .eq("server_id", SERVER_ID).maybeSingle();
+        const { data: ranks } = await db.from("nexus_rank_catalog")
+          .select("display_name,description,category").order("sort_order", { ascending: true }).limit(30);
+        const fresh = server?.updated_at && Date.now() - new Date(server.updated_at).getTime() <= 120000;
+        const serverContext = {
+          name: server?.server_name ?? "Nexuscraft",
+          online: Boolean(server?.is_online && fresh),
+          online_players: server?.online_players ?? 0,
+          max_players: server?.max_players ?? 0,
+          minecraft_version: server?.minecraft_version ?? "نامشخص",
+          motd: server?.motd ?? "",
+          public_player_names: PUBLIC_PLAYER_LIST && fresh ? (server?.player_names ?? []).slice(0, 100) : [],
+          configured_ranks: ranks ?? [],
+          plugin_inventory: "فهرست کامل پلاگین‌های نصب‌شده هنوز از سرور دریافت نشده؛ درباره نصب بودن پلاگین‌ها حدس نزن.",
+        };
+        const systemPrompt = [
+          "تو راهنمای هوشمند رسمی برنامه Nexus Craft Controller هستی. با فارسی روان، دقیق و دوستانه پاسخ بده؛ اگر کاربر زبان دیگری خواست همان زبان را به کار ببر.",
+          "اطلاعات زنده و تأییدشده سرور در JSON زیر است و فقط همین داده‌ها را به عنوان وضعیت اختصاصی سرور قطعی بدان:",
+          JSON.stringify(serverContext),
+          "قوانین مهم:",
+          "- اطلاعات سرور را از داده بالا بگیر؛ هرگز آنلاین بودن، بازیکنان، رنک‌ها یا پلاگین‌های تأییدنشده را حدس نزن.",
+          "- در پرسش‌های Slimefun، ماشین‌ها، انرژی، کابل‌ها، Recipeها، فارم‌ها و عیب‌یابی را مرحله‌به‌مرحله توضیح بده. تفاوت نسخه‌ها و تنظیمات سرور را یادآوری کن؛ اگر Recipe دقیق یا نصب بودن دستگاه تأیید نشده، آن را قطعی اعلام نکن و از کاربر اسکرین‌شات راهنمای آیتم یا نسخه دقیق بخواه.",
+          "- بین اطلاعات تأییدشده Nexuscraft و راهنمای عمومی Minecraft/Slimefun تفاوت روشن بگذار.",
+          "- رمز، کلید API، توکن، secret، داده خصوصی کاربران یا دستورهای مدیریتی محرمانه را افشا نکن.",
+          "- برای اقدام خطرناک یا تغییرات سرور، فقط راهنمایی کن که از پنل مجاز مالک استفاده شود؛ ادعا نکن خودت فرمان اجرا کرده‌ای.",
+          "- اگر پاسخ را نمی‌دانی، صادقانه بگو و یک روش بررسی مشخص پیشنهاد بده؛ لینک یا منبع ساختگی نساز.",
+          "- پاسخ‌ها را کاربردی، با مراحل کوتاه و در صورت لزوم دستورهای Minecraft داخل code بنویس."
+        ].join("\\n");
+        let providerResponse: Response;
+        try {
+          providerResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json",
+              "HTTP-Referer": "https://nexuscraft.tgmc.ir", "X-Title": "Nexus Craft Controller" },
+            body: JSON.stringify({
+              model: settings.model || "openrouter/free",
+              messages: [{ role: "system", content: systemPrompt }, ...chatMessages],
+              temperature: Number(settings.temperature ?? 0.3),
+              max_tokens: Math.min(1200, Number(settings.max_tokens ?? 700)),
+            }),
+            signal: AbortSignal.timeout(25000),
+          });
+        } catch { return fail(502, "openrouter_unreachable"); }
+        if (!providerResponse.ok) {
+          const detail = (await providerResponse.text()).slice(0, 240);
+          return json({ ok: false, error: "openrouter_rejected", provider_status: providerResponse.status, detail }, 502);
+        }
+        const result = await providerResponse.json();
+        const answer = result?.choices?.[0]?.message?.content;
+        if (typeof answer !== "string" || !answer.trim()) return fail(502, "empty_ai_response");
+        return json({ ok: true, answer: answer.trim(), model: result.model ?? settings.model });
+      }
+
+      if (action === "advertiser-save") {
+        const auth = await ownerUser(req);
+        if (auth.error) return auth.error;
+        const enabled = value.enabled === true, interval = Number(value.interval_minutes);
+        if (!Number.isInteger(interval) || interval < 1 || interval > 1440) return fail(400, "invalid_interval");
+        if (!Array.isArray(value.messages) || value.messages.length > 50) return fail(400, "invalid_messages");
+        const seen = new Set<string>();
+        const messages: { id: string; text: string; enabled: boolean }[] = [];
+        for (const item of value.messages) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) return fail(400, "invalid_message");
+          const row = item as Record<string, unknown>, id = cleanText(row.id, 40);
+          const text = typeof row.text === "string" ? row.text.trim() : "";
+          if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || seen.has(id) || text.length < 1 || text.length > 2000) return fail(400, "invalid_message");
+          seen.add(id); messages.push({ id, text, enabled: row.enabled !== false });
+        }
+        if (enabled && !messages.some((m) => m.enabled)) return fail(400, "no_active_messages");
+        const { data: previous, error: previousError } = await db.from("nexus_advertiser_settings").select("enabled,next_send_at,rotation_index").eq("server_id", SERVER_ID).maybeSingle();
+        if (previousError) return fail(503, "advertiser_settings_unavailable");
+        const nextSend = enabled ? (previous?.enabled && previous?.next_send_at ? previous.next_send_at : new Date().toISOString()) : null;
+        const { error } = await db.from("nexus_advertiser_settings").upsert({ server_id: SERVER_ID, enabled, interval_minutes: interval, messages, next_send_at: nextSend, rotation_index: previous?.rotation_index ?? 0, updated_by: auth.user!.id, updated_at: new Date().toISOString() }, { onConflict: "server_id" });
+        if (error) return fail(503, "advertiser_save_failed");
+        return json({ ok: true });
+      }
+      if (action === "advertiser-poll" || action === "advertiser-log") {
+        if (!await verifyBridge(req, raw, value)) return fail(401, "bridge_signature_invalid");
+        if (action === "advertiser-log") {
+          const messageId = cleanText(value.messageId, 40);
+          const messageText = typeof value.messageText === "string" ? value.messageText.slice(0, 2000) : "";
+          const status = value.success === true ? "sent" : "failed";
+          const detail = cleanText(value.detail, 240);
+          if (!messageText) return fail(400, "invalid_advertisement_log");
+          if (!messageId) return fail(400, "invalid_advertisement_log");
+          const { data: completed, error } = await db.rpc("nexus_complete_advertisement", {
+            p_server_id: SERVER_ID, p_message_id: messageId, p_message_text: messageText,
+            p_success: status === "sent", p_detail: detail || null,
+          });
+          if (error) return fail(503, "advertiser_log_failed");
+          if (completed !== true) return fail(409, "advertisement_claim_mismatch");
+          return json({ ok: true });
+        }
+        const { data, error } = await db.rpc("nexus_claim_advertisement", { p_server_id: SERVER_ID });
+        if (error) return fail(503, "advertiser_claim_failed");
+        const responseBody = JSON.stringify({ advertisement: data ?? null });
+        return new Response(responseBody, { status: 200, headers: { ...headers, "X-Nexus-Signature": await hmac(responseBody) } });
+      }
+
+      if (action === "app-message-poll" || action === "app-message-complete") {
+        if (!await verifyBridge(req, raw, value)) return fail(401, "bridge_signature_invalid");
+        if (action === "app-message-complete") {
+          const queueId = cleanText(value.queueId, 36);
+          if (!/^[0-9a-f-]{36}$/i.test(queueId)) return fail(400, "invalid_queue_id");
+          const { data, error } = await db.rpc("nexus_complete_app_message", {
+            p_queue_id: queueId, p_success: value.success === true,
+            p_error: cleanText(value.error, 240) || null,
+          });
+          if (error) return fail(503, "app_message_completion_failed");
+          return json({ ok: true, updated: data === true });
+        }
+        const onlineUuids = Array.isArray(value.onlineUuids)
+          ? value.onlineUuids.filter((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 500)
+          : [];
+        const { data, error } = await db.rpc("nexus_claim_app_messages", {
+          p_server_id: SERVER_ID, p_online_uuids: onlineUuids,
+        });
+        if (error) return fail(503, "app_message_queue_unavailable");
+        const responseBody = JSON.stringify({ messages: data ?? [] });
+        return new Response(responseBody, { status: 200, headers: { ...headers, "X-Nexus-Signature": await hmac(responseBody) } });
+      }
+
+      if (action === "ai-settings-save" || action === "ai-test") {
+        const auth = await ownerUser(req);
+        if (auth.error) return auth.error;
+        const { data: current, error: currentError } = await db.from("nexus_ai_settings")
+          .select("enabled,model,temperature,max_tokens,api_key_ciphertext,api_key_iv")
+          .eq("server_id", SERVER_ID).maybeSingle();
+        if (currentError) return fail(503, "ai_settings_unavailable");
+
+        if (action === "ai-settings-save") {
+          const model = cleanText(value.model, 120);
+          const temperature = Number(value.temperature);
+          const maxTokens = Number(value.max_tokens);
+          const enabled = value.enabled === true;
+          const newApiKey = cleanText(value.api_key, 512);
+          if (!/^[A-Za-z0-9._/-]{2,120}$/.test(model)) return fail(400, "invalid_model");
+          if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) return fail(400, "invalid_temperature");
+          if (!Number.isInteger(maxTokens) || maxTokens < 32 || maxTokens > 4096) return fail(400, "invalid_max_tokens");
+          if (newApiKey && (!newApiKey.startsWith("sk-or-") || newApiKey.length < 20)) return fail(400, "invalid_openrouter_key");
+          let encrypted = current?.api_key_ciphertext ?? null;
+          let iv = current?.api_key_iv ?? null;
+          if (newApiKey) {
+            try {
+              const result = await encryptAiKey(newApiKey);
+              encrypted = result.ciphertext;
+              iv = result.iv;
+            } catch {
+              return fail(503, "ai_encryption_not_configured");
+            }
+          }
+          if (enabled && !encrypted) return fail(400, "api_key_required_before_enable");
+          const { error } = await db.from("nexus_ai_settings").upsert({
+            server_id: SERVER_ID, enabled, model, temperature, max_tokens: maxTokens,
+            api_key_ciphertext: encrypted, api_key_iv: iv, updated_by: auth.user!.id,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: "server_id" });
+          if (error) return fail(503, "ai_settings_save_failed");
+          return json({ ok: true, api_key_configured: Boolean(encrypted) });
+        }
+
+        if (!current?.api_key_ciphertext || !current?.api_key_iv) return fail(400, "api_key_not_configured");
+        let apiKey = "";
+        try { apiKey = await decryptAiKey(current.api_key_ciphertext, current.api_key_iv); }
+        catch { return fail(503, "ai_key_decryption_failed_reenter_key"); }
+        const model = current.model || "openrouter/free";
+        let providerResponse: Response;
+        try {
+          providerResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json",
+              "HTTP-Referer": "https://nexuscraft.tgmc.ir", "X-Title": "Nexus Craft Controller" },
+            body: JSON.stringify({ model, messages: [{ role: "user", content: "Reply with OK only." }],
+              max_tokens: 8, temperature: 0 }),
+          });
+        } catch { return fail(502, "openrouter_unreachable"); }
+        if (!providerResponse.ok) {
+          const detail = await providerResponse.text();
+          return json({ ok: false, error: "openrouter_rejected", provider_status: providerResponse.status,
+            detail: detail.slice(0, 240) }, 502);
+        }
+        const result = await providerResponse.json();
+        return json({ ok: true, model: result.model ?? model });
+      }
 
       if (action === "owner-admin") {
         const user = await requireUser(req);
@@ -490,14 +765,36 @@ Deno.serve(async (req: Request) => {
         if (operation === "create") {
           const title = cleanText(value.title, 100);
           const description = cleanText(value.description, 1000);
+          const priority = ["low", "normal", "high"].includes(value.priority) ? value.priority : "normal";
+          const dueRaw = value.dueAt;
           if (!title) return fail(400, "task_title_required");
+          if (typeof dueRaw === "string" && dueRaw.trim() && !Number.isFinite(Date.parse(dueRaw))) return fail(400, "invalid_due_date");
+          const dueAt = typeof dueRaw === "string" && dueRaw.trim() ? new Date(dueRaw).toISOString() : null;
           const { data, error } = await db.from("nexus_tasks")
-            .insert({ user_id: user.id, title, description }).select("id,title,description,is_done,due_at,created_at").single();
+            .insert({ user_id: user.id, title, description, priority, due_at: dueAt })
+            .select("id,title,description,is_done,due_at,priority,created_at").single();
           if (error) return fail(503, "task_create_failed");
           return json({ ok: true, task: data }, 201);
         }
         const id = cleanText(value.id, 36);
         if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400, "invalid_task_id");
+        if (operation === "update") {
+          if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400, "invalid_task_id");
+          const title = cleanText(value.title, 100);
+          const description = cleanText(value.description, 1000);
+          const priority = value.priority;
+          const dueRaw = value.dueAt;
+          if (!title) return fail(400, "task_title_required");
+          if (!["low", "normal", "high"].includes(priority)) return fail(400, "invalid_task_priority");
+          if (dueRaw !== null && dueRaw !== undefined && (typeof dueRaw !== "string" || !Number.isFinite(Date.parse(dueRaw)))) return fail(400, "invalid_due_date");
+          const { data, error } = await db.from("nexus_tasks")
+            .update({ title, description, priority, due_at: dueRaw ? new Date(dueRaw).toISOString() : null, updated_at: new Date().toISOString() })
+            .eq("id", id).eq("user_id", user.id)
+            .select("id,title,description,is_done,due_at,priority,created_at").maybeSingle();
+          if (error) return fail(503, "task_update_failed");
+          if (!data) return fail(404, "task_not_found");
+          return json({ ok: true, task: data });
+        }
         if (operation === "toggle") {
           const { data: current, error: readError } = await db.from("nexus_tasks")
             .select("is_done").eq("id", id).eq("user_id", user.id).maybeSingle();
@@ -522,16 +819,20 @@ Deno.serve(async (req: Request) => {
         const recipientName = cleanText(value.recipientName, 16);
         const body = cleanText(value.body, 1000);
         if (!/^[A-Za-z0-9_]{3,16}$/.test(recipientName) || !body) return fail(400, "invalid_message");
-        const { data: profile, error: profileError } = await db.from("nexus_profiles")
-          .select("user_id").ilike("minecraft_name", recipientName).maybeSingle();
-        if (profileError) return fail(503, "recipient_lookup_failed");
-        if (!profile) return fail(404, "recipient_not_linked");
-        if (profile.user_id === user.id) return fail(400, "cannot_message_self");
-        const { error } = await db.from("nexus_app_messages").insert({
-          sender_id: user.id, recipient_id: profile.user_id, body,
+        const { data: recipient, error: recipientError } = await db.from("nexus_profiles")
+          .select("user_id,minecraft_uuid,minecraft_name").ilike("minecraft_name", recipientName).maybeSingle();
+        if (recipientError) return fail(503, "recipient_lookup_failed");
+        if (!recipient?.minecraft_uuid) return fail(404, "recipient_not_linked");
+        if (recipient.user_id === user.id) return fail(400, "cannot_message_self");
+        const { data: sender, error: senderError } = await db.from("nexus_profiles")
+          .select("minecraft_uuid,minecraft_name").eq("user_id", user.id).maybeSingle();
+        if (senderError) return fail(503, "sender_lookup_failed");
+        if (!sender?.minecraft_uuid || !sender?.minecraft_name) return fail(409, "sender_minecraft_account_not_linked");
+        const { data: messageId, error: enqueueError } = await db.rpc("nexus_enqueue_app_message", {
+          p_sender_id: user.id, p_recipient_id: recipient.user_id, p_body: body,
         });
-        if (error) return fail(503, "message_send_failed");
-        return json({ ok: true }, 201);
+        if (enqueueError || !messageId) return fail(503, "message_queue_unavailable");
+        return json({ ok: true, message_id: messageId, delivery_status: "queued" }, 202);
       }
 
 

@@ -61,6 +61,8 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     private final AtomicBoolean rankSyncRunning = new AtomicBoolean(false);
     private final AtomicBoolean adminPollRunning = new AtomicBoolean(false);
     private final AtomicBoolean advertiserPollRunning = new AtomicBoolean(false);
+    private final AtomicBoolean appMessagePollRunning = new AtomicBoolean(false);
+    private final Set<UUID> onlinePlayerUuids = ConcurrentHashMap.newKeySet();
     private ServerFileManager fileManager;
 
     @Override
@@ -90,6 +92,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
             startRankSync();
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+        for (Player online : Bukkit.getOnlinePlayers()) onlinePlayerUuids.add(online.getUniqueId());
         if (getCommand("nexus") != null) getCommand("nexus").setExecutor(this);
         getLogger().info("NexusBridge enabled.");
     }
@@ -106,6 +109,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         Bukkit.getScheduler().runTaskTimer(this, this::sendHeartbeat, 20L, heartbeatTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollCommands, 40L, pollTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdminCommands, 60L, pollTicks);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAppMessages, 70L, pollTicks);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollAdvertiser, 80L, Math.max(100L, pollTicks * 3L));
     }
 
@@ -354,6 +358,57 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
           .whenComplete((ignored, error) -> advertiserPollRunning.set(false));
     }
 
+    private void pollAppMessages() {
+        if (!isConfigured() || !appMessagePollRunning.compareAndSet(false, true)) return;
+        if (onlinePlayerUuids.isEmpty()) { appMessagePollRunning.set(false); return; }
+        JsonObject payload = new JsonObject();
+        payload.addProperty("serverId", serverId);
+        payload.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+        var onlineIds = new com.google.gson.JsonArray();
+        for (UUID id : onlinePlayerUuids) onlineIds.add(id.toString());
+        payload.add("onlineUuids", onlineIds);
+        String body = GSON.toJson(payload);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint + "?action=app-message-poll"))
+                .timeout(Duration.ofSeconds(12)).header("Content-Type", "application/json")
+                .header("X-Nexus-Server", serverId).header("X-Nexus-Signature", hmac(body))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenAccept(response -> {
+            if (response.statusCode() != 200) return;
+            String signature = response.headers().firstValue("X-Nexus-Signature").orElse("");
+            if (!constantTimeEquals(hmac(response.body()), signature)) {
+                getLogger().warning("Rejected unsigned private-message queue response."); return;
+            }
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            if (!root.has("messages") || !root.get("messages").isJsonArray()) return;
+            for (var item : root.getAsJsonArray("messages")) {
+                if (!item.isJsonObject()) continue;
+                JsonObject message = item.getAsJsonObject();
+                String queueId = string(message, "id"), senderName = string(message, "sender_name"), text = string(message, "body");
+                UUID recipientId;
+                try { recipientId = UUID.fromString(string(message, "recipient_uuid")); }
+                catch (IllegalArgumentException ex) { continue; }
+                if (queueId.isBlank() || text.isBlank()) continue;
+                Bukkit.getScheduler().runTask(this, () -> {
+                    Player recipient = Bukkit.getPlayer(recipientId);
+                    boolean delivered = recipient != null && recipient.isOnline();
+                    String error = "";
+                    if (delivered) recipient.sendMessage(ChatColor.DARK_GRAY + "[" + ChatColor.AQUA + "Nexus" +
+                        ChatColor.DARK_GRAY + "] " + ChatColor.GRAY + senderName + ChatColor.WHITE + ": " + text);
+                    else error = "recipient_offline_before_delivery";
+                    JsonObject completion = new JsonObject();
+                    completion.addProperty("serverId", serverId);
+                    completion.addProperty("timestamp", System.currentTimeMillis() / 1000L);
+                    completion.addProperty("queueId", queueId);
+                    completion.addProperty("success", delivered);
+                    completion.addProperty("error", error);
+                    postSigned("app-message-complete", completion);
+                });
+            }
+        }).exceptionally(ex -> {
+            getLogger().warning("Private-message poll failed: " + ex.getClass().getSimpleName()); return null;
+        }).whenComplete((ignored, error) -> appMessagePollRunning.set(false));
+    }
+
     private void pollAdminCommands() {
         if (!isConfigured() || !adminPollRunning.compareAndSet(false, true)) return;
         JsonObject payload = new JsonObject();
@@ -509,6 +564,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        onlinePlayerUuids.add(player.getUniqueId());
         event.setJoinMessage(ChatColor.GREEN + "+ " + ChatColor.WHITE + player.getName() + ChatColor.GRAY + " وارد سرور شد.");
         sendEvent("player_join", player);
     }
@@ -516,6 +572,7 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        onlinePlayerUuids.remove(player.getUniqueId());
         event.setQuitMessage(ChatColor.RED + "- " + ChatColor.WHITE + player.getName() + ChatColor.GRAY + " از سرور خارج شد.");
         sendEvent("player_quit", player);
     }

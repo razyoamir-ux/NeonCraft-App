@@ -1,33 +1,22 @@
 name: Build NexusBridge Paper Plugin
-
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "nexus-bridge/**"
-      - ".github/workflows/build-nexus-bridge.yml"
-    branches: [main, feature/owner-control-0.5.0]
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Java 25
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build shaded Paper plugin
         working-directory: nexus-bridge
         env:
           NEXUS_BUILD_SECRET: ${{ secrets.NEXUS_BUILD_SECRET }}
         run: gradle clean build
-      - name: Upload plugin JAR
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: NexusBridge-Paper-26.2
           path: nexus-bridge/build/libs/nexus-bridge-0.5.0.jar

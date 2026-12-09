@@ -1,30 +1,31 @@
 name: Build Nexus Craft Controller APK and Tests
-
 on:
   workflow_dispatch:
-  push:
-    branches: [main, feature/owner-control-0.5.0]
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Generate Android platform files
-        run: flutter create --platforms=android --org ir.tgmc.nexuscraft .
-      - name: Configure Android email deep link
+      - name: Generate Android project
+        run: flutter create --platforms=android --org ir.tgmc.nexuscraft --project-name nexuscraft .
+      - name: Configure app identity and email callback
         run: |
           python3 - <<'PY'
+          import re
           from pathlib import Path
-          path = Path("android/app/src/main/AndroidManifest.xml")
-          content = path.read_text()
-          deep_link = """
+          gradle=Path("android/app/build.gradle.kts")
+          text=gradle.read_text()
+          text=re.sub(r'namespace\s*=\s*"[^"]+"','namespace = "ir.tgmc.nexuscraft"',text)
+          text=re.sub(r'applicationId\s*=\s*"[^"]+"','applicationId = "ir.tgmc.nexuscraft"',text)
+          gradle.write_text(text)
+          manifest=Path("android/app/src/main/AndroidManifest.xml")
+          content=manifest.read_text()
+          content=re.sub(r'android:label="[^"]+"','android:label="Nexus Craft"',content,count=1)
+          deep_link="""
                   <intent-filter>
                       <action android:name="android.intent.action.VIEW" />
                       <category android:name="android.intent.category.DEFAULT" />
@@ -33,19 +34,15 @@ jobs:
                   </intent-filter>
           """
           if 'android:scheme="nexuscraft"' not in content:
-              content = content.replace("</activity>", deep_link + "\n            </activity>", 1)
-              path.write_text(content)
+              content=content.replace("</activity>",deep_link+"\n            </activity>",1)
+          manifest.write_text(content)
           PY
-      - name: Install dependencies
-        run: flutter pub get
-      - name: Analyze Flutter project
-        run: flutter analyze lib/main.dart --no-pub
-      - name: Run widget tests
-        run: flutter test --no-pub
+      - run: flutter pub get
+      - run: flutter analyze lib/main.dart --no-pub
+      - run: flutter test --no-pub
       - name: Build debug APK
         run: flutter build apk --debug --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: nexus-craft-controller-debug
           path: build/app/outputs/flutter-apk/app-debug.apk
