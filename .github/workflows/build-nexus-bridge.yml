@@ -1,6 +1,9 @@
 name: Build NexusBridge Paper Plugin
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/owner-control-0.5.0
 jobs:
   build:
     runs-on: ubuntu-latest
