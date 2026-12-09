@@ -10,3 +10,13 @@ void main() {
     expect(find.text('اتصال به سرویس احراز هویت تنظیم نشده است.'), findsOneWidget);
   });
 }
+
+  testWidgets('startup error screen stays visible after backend initialization fails', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: StartupErrorScreen(message: 'خطای آزمایشی'),
+    ));
+    expect(find.text('NEXUS CRAFT'), findsOneWidget);
+    expect(find.text('برنامه اجرا شد، اما اتصال اولیه برقرار نشد.'), findsOneWidget);
+    expect(find.text('خطای آزمایشی'), findsOneWidget);
+  });
+}
