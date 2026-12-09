@@ -610,6 +610,7 @@ class _ManagementPageState extends State<ManagementPage> {
 
   Future<void> submit() async {
     final session = await _freshSession();
+    if (!mounted) return;
     if (session == null || (action != 'broadcast' && action != 'console' && player.text.trim().isEmpty)) return;
     if (action == 'console') {
       final approved = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
@@ -617,7 +618,7 @@ class _ManagementPageState extends State<ManagementPage> {
         content: const Text('این فرمان با دسترسی کنسول اجرا می‌شود و می‌تواند تنظیمات یا داده‌های سرور را تغییر دهد. فقط فرمانی را وارد کن که از نتیجه آن مطمئنی.'),
         actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('لغو')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأیید و اجرا'))],
       ));
-      if (approved != true) return;
+      if (!mounted || approved != true) return;
     }
     setState(() => busy = true);
     try {
