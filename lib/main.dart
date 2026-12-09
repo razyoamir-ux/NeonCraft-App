@@ -14,21 +14,30 @@ const deepBlue = Color(0xFF2D75D7);
 const electricBlue = Color(0xFF1769D2);
 const panelBlue = Color(0xFFFFFFFF);
 
+String? startupError;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      // ignore: deprecated_member_use
-      anonKey: supabaseAnonKey,
-      authOptions: const FlutterAuthClientOptions(
-        // PKCE keeps the email-confirmation callback tied to the signup
-        // flow that started on this device.
-        authFlowType: AuthFlowType.pkce,
-        detectSessionInUri: true,
-      ),
-    );
+    try {
+      await Supabase.initialize(
+        url: supabaseUrl,
+        // ignore: deprecated_member_use
+        anonKey: supabaseAnonKey,
+        authOptions: const FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.pkce,
+          detectSessionInUri: true,
+        ),
+      );
+    } catch (error, stackTrace) {
+      // Keep the app alive so the startup failure can be diagnosed on-device.
+      startupError = 'راه‌اندازی سرویس ورود ناموفق بود. اتصال اینترنت و تنظیمات سرویس را بررسی کن.';
+      debugPrint('Nexus Craft Supabase initialization failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
+
   runApp(const NexusCraftApp());
 }
 
@@ -83,6 +92,7 @@ class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
   @override
   Widget build(BuildContext context) {
+    if (startupError != null) return StartupErrorScreen(message: startupError!);
     if (!hasSupabase) return const SetupNotice();
     return StreamBuilder<AuthState>(
       stream: Supabase.instance.client.auth.onAuthStateChange,
@@ -91,6 +101,38 @@ class AuthGate extends StatelessWidget {
           : const HomeShell(),
     );
   }
+}
+
+class StartupErrorScreen extends StatelessWidget {
+  final String message;
+  const StartupErrorScreen({super.key, required this.message});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: GlassPanel(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_rounded, size: 52, color: Colors.orange),
+                const SizedBox(height: 16),
+                const Text('NEXUS CRAFT', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 12),
+                const Text('برنامه اجرا شد، اما اتصال اولیه برقرار نشد.', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF40536F), height: 1.5)),
+                const SizedBox(height: 18),
+                const Text('برنامه را ببند و پس از بررسی اینترنت دوباره باز کن.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class SetupNotice extends StatelessWidget {
