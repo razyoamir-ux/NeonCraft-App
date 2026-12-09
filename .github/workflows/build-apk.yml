@@ -22,8 +22,8 @@ jobs:
           from pathlib import Path
           gradle=Path("android/app/build.gradle.kts")
           text=gradle.read_text()
-          text=re.sub(r'namespace\s*=\s*"[^"]+"','namespace = "ir.tgmc.nexuscraft"',text)
-          text=re.sub(r'applicationId\s*=\s*"[^"]+"','applicationId = "ir.tgmc.nexuscraft"',text)
+          text=re.sub(r'namespace\\s*=\\s*"[^"]+"','namespace = "ir.tgmc.nexuscraft"',text)
+          text=re.sub(r'applicationId\\s*=\\s*"[^"]+"','applicationId = "ir.tgmc.nexuscraft"',text)
           gradle.write_text(text)
           manifest=Path("android/app/src/main/AndroidManifest.xml")
           content=manifest.read_text()
@@ -37,16 +37,22 @@ jobs:
                   </intent-filter>
           """
           if 'android:scheme="nexuscraft"' not in content:
-              content=content.replace("</activity>",deep_link+"\n            </activity>",1)
+              content=content.replace("</activity>",deep_link+"\\n            </activity>",1)
           manifest.write_text(content)
           PY
       - run: flutter pub get
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
-      - name: Build debug APK
-        run: flutter build apk --debug --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      - name: Build optimized split APKs
+        run: flutter build apk --release --split-per-abi --tree-shake-icons --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      - name: Verify APK outputs
+        run: |
+          ls -lh build/app/outputs/flutter-apk/*-release.apk
+          test -s build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          test -s build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          test -s build/app/outputs/flutter-apk/app-x86_64-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: nexus-craft-controller-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: nexus-craft-controller-optimized-release
+          path: build/app/outputs/flutter-apk/*-release.apk
           if-no-files-found: error
