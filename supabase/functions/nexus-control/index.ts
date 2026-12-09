@@ -829,7 +829,7 @@ Deno.serve(async (req: Request) => {
         if (senderError) return fail(503, "sender_lookup_failed");
         if (!sender?.minecraft_uuid || !sender?.minecraft_name) return fail(409, "sender_minecraft_account_not_linked");
         const { data: messageId, error: enqueueError } = await db.rpc("nexus_enqueue_app_message", {
-          p_sender_id: user.id, p_recipient_id: recipient.user_id, p_body: body,
+          p_server_id: SERVER_ID, p_sender_id: user.id, p_recipient_id: recipient.user_id, p_body: body,
         });
         if (enqueueError || !messageId) return fail(503, "message_queue_unavailable");
         return json({ ok: true, message_id: messageId, delivery_status: "queued" }, 202);

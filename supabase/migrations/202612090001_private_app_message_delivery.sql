@@ -22,12 +22,13 @@ revoke all on private.nexus_server_message_queue from public,anon,authenticated;
 grant all on private.nexus_server_message_queue to service_role;
 create index if not exists nexus_server_message_queue_poll_idx on private.nexus_server_message_queue(server_id,status,created_at);
 
-create or replace function public.nexus_enqueue_app_message(p_sender_id uuid,p_recipient_id uuid,p_body text)
+create or replace function public.nexus_enqueue_app_message(p_server_id text,p_sender_id uuid,p_recipient_id uuid,p_body text)
 returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare sender_profile record; recipient_profile record; message_id uuid;
 begin
-  if p_sender_id is null or p_recipient_id is null or p_sender_id=p_recipient_id or p_body is null
+  if p_server_id is null or char_length(p_server_id)<1 or char_length(p_server_id)>80
+     or p_sender_id is null or p_recipient_id is null or p_sender_id=p_recipient_id or p_body is null
      or char_length(btrim(p_body))<1 or char_length(p_body)>1000 then
     raise exception 'invalid_message' using errcode='22023';
   end if;
@@ -38,15 +39,15 @@ begin
   insert into public.nexus_app_messages(sender_id,recipient_id,body,delivery_status)
     values(p_sender_id,p_recipient_id,btrim(p_body),'queued') returning id into message_id;
   insert into private.nexus_server_message_queue(app_message_id,server_id,sender_id,recipient_id,sender_name,recipient_uuid,recipient_name,body)
-    values(message_id,'nexuscraft-main',p_sender_id,p_recipient_id,sender_profile.minecraft_name,recipient_profile.minecraft_uuid,recipient_profile.minecraft_name,btrim(p_body));
+    values(message_id,p_server_id,p_sender_id,p_recipient_id,sender_profile.minecraft_name,recipient_profile.minecraft_uuid,recipient_profile.minecraft_name,btrim(p_body));
   insert into private.nexus_control_audit(actor_id,server_id,action,target_player,details)
-    values(p_sender_id,'nexuscraft-main','app_message_queued',recipient_profile.minecraft_name,
+    values(p_sender_id,p_server_id,'app_message_queued',recipient_profile.minecraft_name,
       jsonb_build_object('message_id',message_id,'sender_name',sender_profile.minecraft_name));
   return message_id;
 end;
 $$;
-revoke all on function public.nexus_enqueue_app_message(uuid,uuid,text) from public,anon,authenticated;
-grant execute on function public.nexus_enqueue_app_message(uuid,uuid,text) to service_role;
+revoke all on function public.nexus_enqueue_app_message(text,uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.nexus_enqueue_app_message(text,uuid,uuid,text) to service_role;
 
 create or replace function public.nexus_claim_app_messages(p_server_id text,p_online_uuids uuid[])
 returns table(id uuid,sender_name text,recipient_uuid uuid,body text)
