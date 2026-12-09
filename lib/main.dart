@@ -1390,14 +1390,17 @@ class _ProfilePageState extends State<ProfilePage> {
       displayName.text = p['display_name']?.toString() ?? '';
       minecraftName = p['minecraft_name']?.toString();
       notifications = p['notifications_enabled'] != false;
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('بارگذاری پروفایل ناموفق بود: ${e.toString().replaceFirst('Exception: ', '')}')));
+    }
     if (mounted) setState(() => loading = false);
   }
   Future<void> save() async {
     setState(() => saving = true);
     try {
       await request('profile', data: {'displayName':displayName.text.trim(),'notificationsEnabled':notifications});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تنظیمات ذخیره شد.')));
+      await refresh();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تنظیمات ذخیره و دوباره از سرور خوانده شد.')));
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
     if (mounted) setState(() => saving = false);
   }
