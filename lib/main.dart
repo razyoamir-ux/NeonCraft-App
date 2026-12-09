@@ -950,14 +950,16 @@ class _FriendsPageState extends State<FriendsPage> {
   List<Map<String, dynamic>> friends = [];
   bool loading = false, sending = false;
   String? error;
+  Timer? refreshTimer;
 
   Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw Exception('ورود لازم است');
     final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final headers = {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Cache-Control': 'no-cache, no-store', 'Pragma': 'no-cache'};
     final response = get
-      ? await http.get(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'})
-      : await http.post(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {}));
+      ? await http.get(uri, headers: headers).timeout(const Duration(seconds: 15))
+      : await http.post(uri, headers: {...headers, 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {})).timeout(const Duration(seconds: 15));
     final result = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'خطا');
     return result;
@@ -997,9 +999,9 @@ class _FriendsPageState extends State<FriendsPage> {
   }
 
   @override
-  void initState() { super.initState(); refresh(); }
+  void initState() { super.initState(); refresh(); refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) => refresh()); }
   @override
-  void dispose() { playerName.dispose(); super.dispose(); }
+  void dispose() { refreshTimer?.cancel(); playerName.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -1151,6 +1153,7 @@ class _TasksPageState extends State<TasksPage> {
   bool loading=false,saving=false;
   String? loadError;
   String filter='all', query='';
+  Timer? refreshTimer;
   final Set<String> busyIds={};
   Future<Map<String,dynamic>> request(String action,{Map<String,dynamic>? data,bool get=false}) async {
     final session=Supabase.instance.client.auth.currentSession;
@@ -1283,7 +1286,8 @@ class _TasksPageState extends State<TasksPage> {
       return matchesFilter&&text.contains(query.trim().toLowerCase());
     }).toList();
   }
-  @override void initState(){super.initState();refresh();}
+  @override void initState(){super.initState();refresh();refreshTimer=Timer.periodic(const Duration(seconds:20),(_)=>refresh());}
+  @override void dispose(){refreshTimer?.cancel();super.dispose();}
   @override Widget build(BuildContext context){
     if(widget.isGuest)return const SectionPage(icon:Icons.checklist,title:'تسک‌ها',subtitle:'تسک‌ها برای حساب‌های واردشده هستند.',child:InfoCard(icon:Icons.lock,title:'بخش خصوصی',body:'برای ساخت و مدیریت تسک وارد حساب شو.'));
     final completed=tasks.where((t)=>t['is_done']==true).length;
@@ -1369,9 +1373,10 @@ class _ProfilePageState extends State<ProfilePage> {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) throw Exception('ورود لازم است');
     final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
+    final headers = {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Cache-Control': 'no-cache, no-store', 'Pragma': 'no-cache'};
     final response = get
-      ? await http.get(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}'})
-      : await http.post(uri, headers: {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {}));
+      ? await http.get(uri, headers: headers).timeout(const Duration(seconds: 15))
+      : await http.post(uri, headers: {...headers, 'Content-Type': 'application/json'}, body: jsonEncode(data ?? {})).timeout(const Duration(seconds: 15));
     final result = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode < 200 || response.statusCode >= 300) throw Exception(result['error']?.toString() ?? 'خطا');
     return result;
