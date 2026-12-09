@@ -43,6 +43,33 @@ Future<void> main() async {
 
 bool get hasSupabase => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
+// All app API calls share one refresh operation. This prevents several pages
+// from racing the same single-use Supabase refresh token during app startup.
+Future<Session?>? _sessionRefreshFuture;
+
+Future<Session?> _freshSession({bool forceRefresh = false}) async {
+  final auth = Supabase.instance.client.auth;
+  final current = auth.currentSession;
+  if (current == null) return null;
+
+  final expiresAt = current.expiresAt;
+  final refreshSoon = expiresAt == null ||
+      expiresAt <= (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 90;
+  if (!forceRefresh && !refreshSoon) return current;
+
+  try {
+    _sessionRefreshFuture ??= auth
+        .refreshSession()
+        .then((response) => response.session)
+        .whenComplete(() => _sessionRefreshFuture = null);
+    return await _sessionRefreshFuture;
+  } catch (error, stackTrace) {
+    debugPrint('Nexus Craft session refresh failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    return null;
+  }
+}
+
 class NexusCraftApp extends StatelessWidget {
   const NexusCraftApp({super.key});
   @override
@@ -284,7 +311,7 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _loadRole() async {
     if (widget.isGuest || !hasSupabase) return;
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null) return;
     try {
       final response = await http.get(
@@ -362,7 +389,7 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
   Future<void> askAi() async {
     final question = aiInput.text.trim();
     if (question.isEmpty || aiLoading) return;
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null) {
       setState(() => aiError = 'برای استفاده از راهنمای هوشمند وارد حساب شو.');
       return;
@@ -538,7 +565,7 @@ class _ManagementPageState extends State<ManagementPage> {
   }
 
   Future<void> changeRank(bool revoke) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null || rankPlayer.text.trim().isEmpty || selectedRank == null) return;
     setState(() => rankBusy = true);
     try {
@@ -582,7 +609,7 @@ class _ManagementPageState extends State<ManagementPage> {
   };
 
   Future<void> submit() async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null || (action != 'broadcast' && action != 'console' && player.text.trim().isEmpty)) return;
     if (action == 'console') {
       final approved = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
@@ -995,7 +1022,7 @@ class _FriendsPageState extends State<FriendsPage> {
   Timer? refreshTimer;
 
   Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null) throw Exception('ورود لازم است');
     final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final headers = {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Cache-Control': 'no-cache, no-store', 'Pragma': 'no-cache'};
@@ -1096,7 +1123,7 @@ class _MessagesPageState extends State<MessagesPage> {
   Timer? refreshTimer;
 
   Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null) throw Exception('ورود لازم است');
     final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final response = get
@@ -1198,7 +1225,7 @@ class _TasksPageState extends State<TasksPage> {
   Timer? refreshTimer;
   final Set<String> busyIds={};
   Future<Map<String,dynamic>> request(String action,{Map<String,dynamic>? data,bool get=false}) async {
-    final session=Supabase.instance.client.auth.currentSession;
+    final session=await _freshSession();
     if(session==null)throw Exception('ورود لازم است');
     final uri=Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final response=get
@@ -1412,7 +1439,7 @@ class _ProfilePageState extends State<ProfilePage> {
   DateTime? codeExpires;
 
   Future<Map<String, dynamic>> request(String action, {Map<String, dynamic>? data, bool get = false}) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null) throw Exception('ورود لازم است');
     final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final headers = {'apikey': supabaseAnonKey, 'Authorization': 'Bearer ${session.accessToken}', 'Cache-Control': 'no-cache, no-store', 'Pragma': 'no-cache'};
@@ -1602,7 +1629,7 @@ class _OwnerAiSettingsPanelState extends State<OwnerAiSettingsPanel> {
   bool enabled = false, configured = false, loading = false, saving = false, testing = false;
   String? message;
   Future<Map<String,dynamic>> call(String action,{Map<String,dynamic>? body}) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if (session == null) throw Exception('ابتدا وارد حساب مالک شو');
     final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final response = body == null
@@ -1696,7 +1723,7 @@ class _OwnerAdvertiserPanelState extends State<OwnerAdvertiserPanel> {
   String? notice,lastSent,nextSend;
   List<Map<String,dynamic>> logs=[];
   Future<Map<String,dynamic>> call(String action,{Map<String,dynamic>? body}) async {
-    final session=Supabase.instance.client.auth.currentSession;
+    final session=await _freshSession();
     if(session==null)throw Exception('ابتدا وارد حساب مالک شو');
     final uri=Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action');
     final response=body==null
@@ -1779,7 +1806,7 @@ class _OwnerControlPanelState extends State<OwnerControlPanel> {
   bool loading = false, saving = false, enabled = true;
 
   Future<Map<String,dynamic>> request(String action,{Map<String,dynamic>? body,String? commandId}) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final session = await _freshSession();
     if(session==null) throw Exception('ابتدا وارد حساب مالک شو');
     final suffix = commandId == null ? '' : '&id=$commandId';
     final uri = Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=$action$suffix');
