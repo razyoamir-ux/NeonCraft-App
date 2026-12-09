@@ -22,8 +22,8 @@ jobs:
           from pathlib import Path
           gradle=Path("android/app/build.gradle.kts")
           text=gradle.read_text()
-          text=re.sub(r'namespace\\s*=\\s*"[^"]+"','namespace = "ir.tgmc.nexuscraft"',text)
-          text=re.sub(r'applicationId\\s*=\\s*"[^"]+"','applicationId = "ir.tgmc.nexuscraft"',text)
+          text=re.sub(r'namespace\s*=\s*"[^"]+"','namespace = "ir.tgmc.nexuscraft"',text)
+          text=re.sub(r'applicationId\s*=\s*"[^"]+"','applicationId = "ir.tgmc.nexuscraft"',text)
           gradle.write_text(text)
           manifest=Path("android/app/src/main/AndroidManifest.xml")
           content=manifest.read_text()
@@ -37,7 +37,7 @@ jobs:
                   </intent-filter>
           """
           if 'android:scheme="nexuscraft"' not in content:
-              content=content.replace("</activity>",deep_link+"\\n            </activity>",1)
+              content=content.replace("</activity>",deep_link+"\n            </activity>",1)
           manifest.write_text(content)
           PY
       - run: flutter pub get
