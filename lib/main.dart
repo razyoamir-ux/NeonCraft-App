@@ -870,7 +870,7 @@ class ServerStatus {
       online: json['is_online'] == true,
       playersOnline: (json['online_players'] as num?)?.toInt() ?? 0,
       maxPlayers: (json['max_players'] as num?)?.toInt() ?? 0,
-      version: '1.16.5_26.2',
+      version: json['minecraft_version']?.toString() ?? 'نامشخص',
       serverName: json['server_name']?.toString() ?? '§1Nexuscraft',
       motd: json['motd']?.toString() ?? '',
       players: names,
@@ -887,7 +887,7 @@ class ServerStatus {
       online: json['online'] == true,
       playersOnline: (p['online'] as num?)?.toInt() ?? 0,
       maxPlayers: (p['max'] as num?)?.toInt() ?? 0,
-      version: '1.16.5_26.2',
+      version: json['version']?.toString() ?? 'نامشخص',
       serverName: '§1Nexuscraft',
       motd: motdLines.join('\n'),
       players: list,
@@ -972,7 +972,7 @@ class _LiveServerPanelState extends State<LiveServerPanel> {
           Text('${s.playersOnline} / ${s.maxPlayers} بازیکن', style: const TextStyle(fontWeight: FontWeight.bold)),
         ]),
         const SizedBox(height: 10),
-        Row(children: [const Icon(Icons.gamepad_outlined, size: 18, color: Color(0xFF536782)), const SizedBox(width: 7), Text('نسخه: 1.16.5_26.2', style: const TextStyle(color: Color(0xFF40536F)))]),
+        Row(children: [const Icon(Icons.gamepad_outlined, size: 18, color: Color(0xFF536782)), const SizedBox(width: 7), Text('نسخه: ${s.version}', style: const TextStyle(color: Color(0xFF40536F)))]),
         if (s.motd.isNotEmpty) Padding(
           padding: const EdgeInsets.only(top: 10),
           child: RichText(
