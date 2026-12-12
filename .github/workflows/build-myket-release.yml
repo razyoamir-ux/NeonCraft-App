@@ -1,0 +1,77 @@
+name: Build Myket Release APK
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/owner-control-0.5.0
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: flutter create --platforms=android --org ir.tgmc.nexuscraft --project-name nexuscraft .
+      - name: Configure signing and application identity
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" && test -n "$STORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD"
+          python3 - <<'PY'
+          import base64, os, re
+          from pathlib import Path
+          Path("android/upload-keystore.jks").write_bytes(base64.b64decode(os.environ["KEYSTORE_B64"]))
+          gradle=Path("android/app/build.gradle.kts")
+          text=gradle.read_text()
+          text=re.sub(r'namespace\s*=\s*"[^"]+"','namespace = "ir.tgmc.nexuscraft"',text)
+          text=re.sub(r'applicationId\s*=\s*"[^"]+"','applicationId = "ir.tgmc.nexuscraft"',text)
+          text += """
+          android {
+              signingConfigs {
+                  create("myketRelease") {
+                      storeFile = file("../upload-keystore.jks")
+                      storePassword = System.getenv("STORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("myketRelease")
+                      isMinifyEnabled = false
+                  }
+              }
+          }
+          """
+          gradle.write_text(text)
+          manifest=Path("android/app/src/main/AndroidManifest.xml")
+          content=manifest.read_text()
+          content=re.sub(r'android:label="[^"]+"','android:label="Nexus Craft"',content,count=1)
+          deep_link="""
+                  <intent-filter>
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="nexuscraft" android:host="login-callback" />
+                  </intent-filter>
+          """
+          if 'android:scheme="nexuscraft"' not in content:
+              content=content.replace("</activity>",deep_link+"\n            </activity>",1)
+          manifest.write_text(content)
+          PY
+      - run: flutter pub get
+      - run: flutter analyze lib/main.dart --no-pub
+      - run: flutter test --no-pub
+      - name: Build signed Myket APK
+        run: flutter build apk --release --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-craft-controller-myket-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
