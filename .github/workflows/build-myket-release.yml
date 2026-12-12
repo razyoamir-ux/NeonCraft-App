@@ -96,6 +96,24 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      - name: Smoke-test release APK on Android 11 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install -r build/app/outputs/flutter-apk/app-release.apk
+            adb shell am force-stop ir.tgmc.nexuscraft
+            adb shell am start -W -n ir.tgmc.nexuscraft/ir.tgmc.nexuscraft.MainActivity
+            sleep 25
+            if ! adb shell pidof ir.tgmc.nexuscraft; then
+              echo "NexusCraft process exited after launch. Recent Android logs:"
+              adb logcat -d -t 500
+              exit 1
+            fi
+            echo "NexusCraft process remained alive after 25 seconds on Android 11."
       - uses: actions/upload-artifact@v4
         with:
           name: nexus-craft-controller-myket-release
