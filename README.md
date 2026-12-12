@@ -21,3 +21,6 @@ flutter run --dart-define=SUPABASE_URL=https://vxnozrxuqghvhfhrwqlo.supabase.co 
 ```
 
 Live server status and player counts are read from the Nexus Control Edge Function and require a connected NexusBridge instance on the Paper server. Friends and private messages require both accounts to be linked in-game. In-game commands: `/nexus link CODE`, `/nexus friend add PLAYER`, and `/nexus msg PLAYER MESSAGE`. The app management console command is restricted to the owner role and audited. A new plugin JAR is required for changes to plugin-side command handling; Edge Function and app-only changes do not require reinstalling the plugin.
+
+## Android release identity
+The Myket workflow generates the Android project with `--org ir.tgmc --project-name nexuscraft`, so the launcher class package, Gradle namespace, and application ID all resolve to `ir.tgmc.nexuscraft`. The release workflow checks these values before building the APK.
