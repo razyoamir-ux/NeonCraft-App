@@ -336,6 +336,7 @@ class _HomeShellState extends State<HomeShell> {
     MessagesPage(isGuest: widget.isGuest),
     TasksPage(isGuest: widget.isGuest),
     ProfilePage(isGuest: widget.isGuest),
+    const SocialLinksPage(),
     if (role != 'member' && !widget.isGuest) ManagementPage(role: role),
   ];
 
@@ -349,6 +350,7 @@ class _HomeShellState extends State<HomeShell> {
       const NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'پیام‌ها'),
       const NavigationDestination(icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist), label: 'تسک‌ها'),
       const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'پروفایل'),
+      const NavigationDestination(icon: Icon(Icons.public_outlined), selectedIcon: Icon(Icons.public), label: 'فضای مجازی'),
       if (role != 'member' && !widget.isGuest)
         const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings), label: 'مدیریت'),
     ];
