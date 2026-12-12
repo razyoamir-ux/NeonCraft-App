@@ -525,6 +525,64 @@ class _SlimefunGuidePageState extends State<SlimefunGuidePage> {
   }
 }
 
+
+class SocialLinksPage extends StatefulWidget {
+ const SocialLinksPage({super.key});
+ @override State<SocialLinksPage> createState()=>_SocialLinksPageState();
+}
+class _SocialLinksPageState extends State<SocialLinksPage>{
+ bool loading=true; String rubika='',myket='';
+ @override void initState(){super.initState();load();}
+ Future<void> load() async {
+  try { final r=await http.get(Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=social-links'),headers:{'apikey':supabaseAnonKey,'Cache-Control':'no-cache'}).timeout(const Duration(seconds:12));
+   final d=jsonDecode(r.body) as Map<String,dynamic>;
+   if(r.statusCode==200&&d['ok']==true){rubika=d['links']?['rubika']?.toString()??'';myket=d['links']?['myket']?.toString()??'';}
+  } catch(_){}
+  if(mounted)setState(()=>loading=false);
+ }
+ Widget tile(String title,String url,IconData icon)=>Padding(padding:const EdgeInsets.only(bottom:12),child:GlassPanel(child:ListTile(
+  leading:Icon(icon,color:electricBlue,size:30),title:Text(title,style:const TextStyle(fontWeight:FontWeight.bold)),
+  subtitle:Text(url.isEmpty?'لینک هنوز توسط مالک تنظیم نشده است.':url,textDirection:TextDirection.ltr,maxLines:2,overflow:TextOverflow.ellipsis),
+  trailing:const Icon(Icons.copy,color:electricBlue),
+  onTap:url.isEmpty?null:(){Clipboard.setData(ClipboardData(text:url));ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('لینک کپی شد.')));}
+ )));
+ @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(20),children:[
+  const Text('ما در فضای مجازی',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
+  const SizedBox(height:8),const Text('راه‌های رسمی ارتباط با Nexus Craft',style:TextStyle(color:Color(0xFF536782))),
+  const SizedBox(height:18),if(loading)const Center(child:CircularProgressIndicator()) else ...[
+   tile('روبیکا',rubika,Icons.chat_bubble_outline),tile('مایکت',myket,Icons.shop_outlined),
+   if(rubika.isEmpty&&myket.isEmpty)const InfoCard(icon:Icons.link_off,title:'هنوز لینکی ثبت نشده',body:'مالک می‌تواند لینک‌ها را از پنل مدیریت تنظیم کند.'),
+   Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:load,icon:const Icon(Icons.refresh),label:const Text('تازه‌سازی')))
+  ]
+ ]);
+}
+class SocialLinksEditor extends StatefulWidget{
+ const SocialLinksEditor({super.key});
+ @override State<SocialLinksEditor> createState()=>_SocialLinksEditorState();
+}
+class _SocialLinksEditorState extends State<SocialLinksEditor>{
+ final rubika=TextEditingController(),myket=TextEditingController();bool loading=true,saving=false;String? error;
+ @override void initState(){super.initState();load();}
+ Future<Map<String,dynamic>> call(String method,{Map<String,dynamic>? body}) async {
+  final s=await _freshSession();if(s==null)throw Exception('ورود دوباره لازم است.');
+  final u=Uri.parse('$supabaseUrl/functions/v1/nexus-control?action=social-links');
+  final h={'apikey':supabaseAnonKey,'Authorization':'Bearer ${s.accessToken}','Cache-Control':'no-cache'};
+  final r=method=='GET'?await http.get(u,headers:h):await http.post(u,headers:{...h,'Content-Type':'application/json'},body:jsonEncode(body??{}));
+  final d=jsonDecode(r.body) as Map<String,dynamic>;if(r.statusCode<200||r.statusCode>=300||d['ok']!=true)throw Exception(d['error']??'خطا');return d;
+ }
+ Future<void> load() async {setState(()=>loading=true);try{final d=await call('GET');rubika.text=d['links']?['rubika']?.toString()??'';myket.text=d['links']?['myket']?.toString()??'';error=null;}catch(e){error=e.toString();}if(mounted)setState(()=>loading=false);}
+ Future<void> save() async {setState(()=>saving=true);try{await call('POST',body:{'rubika':rubika.text.trim(),'myket':myket.text.trim()});if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('لینک‌ها ذخیره شدند.')));}catch(e){error=e.toString();}if(mounted)setState(()=>saving=false);}
+ @override void dispose(){rubika.dispose();myket.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>GlassPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+  if(loading)const Center(child:CircularProgressIndicator()) else ...[
+   TextField(controller:rubika,textDirection:TextDirection.ltr,decoration:const InputDecoration(labelText:'لینک روبیکا',hintText:'https://rubika.ir/...')),
+   const SizedBox(height:10),TextField(controller:myket,textDirection:TextDirection.ltr,decoration:const InputDecoration(labelText:'لینک مایکت',hintText:'https://myket.ir/app/...')),
+   if(error!=null)Text(error!,style:const TextStyle(color:Colors.red)),const SizedBox(height:10),
+   FilledButton(onPressed:saving?null:save,child:Text(saving?'در حال ذخیره...':'ذخیره لینک‌ها'))
+  ]
+ ]));
+}
+
 class ManagementPage extends StatefulWidget {
   final String role;
   const ManagementPage({super.key, required this.role});
@@ -672,6 +730,10 @@ class _ManagementPageState extends State<ManagementPage> {
     padding: const EdgeInsets.all(20),
     children: [
       const Row(children: [
+        if (widget.role == 'owner') ...[
+          const Text('لینک‌های فضای مجازی',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),const SocialLinksEditor(),const SizedBox(height:16),
+        ],
         Icon(Icons.admin_panel_settings_outlined, color: electricBlue, size: 30),
         SizedBox(width: 12),
         Text('پنل مدیریت', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
