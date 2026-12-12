@@ -69,13 +69,13 @@ jobs:
 
           # The Android launcher class must match the relative ".MainActivity" manifest name.
           gradle_text = gradle.read_text()
-          namespace_match = re.search(r'namespace\\s*=\\s*"([^"]+)"', gradle_text)
-          application_match = re.search(r'applicationId\\s*=\\s*"([^"]+)"', gradle_text)
+          namespace_match = re.search(r'namespace\s*=\s*"([^"]+)"', gradle_text)
+          application_match = re.search(r'applicationId\s*=\s*"([^"]+)"', gradle_text)
           activities = list(Path("android/app/src/main").rglob("MainActivity.kt"))
           if len(activities) != 1:
               raise SystemExit(f"Expected exactly one MainActivity.kt, found {len(activities)}")
           activity_text = activities[0].read_text()
-          package_match = re.search(r'^package\\s+([A-Za-z0-9_.]+)', activity_text, re.M)
+          package_match = re.search(r'^package\s+([A-Za-z0-9_.]+)', activity_text, re.M)
           if not namespace_match or not application_match or not package_match:
               raise SystemExit("Could not verify Android namespace, applicationId, and MainActivity package")
           if not (namespace_match.group(1) == application_match.group(1) == package_match.group(1) == "ir.tgmc.nexuscraft"):
