@@ -1,6 +1,9 @@
 name: Build Myket Release APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/owner-control-0.5.0
 jobs:
   release:
     runs-on: ubuntu-latest
