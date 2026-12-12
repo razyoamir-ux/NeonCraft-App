@@ -125,6 +125,12 @@ Deno.serve(async (req: Request) => {
   const action = new URL(req.url).searchParams.get("action") ?? "";
 
   try {
+    if (req.method === "GET" && action === "social-links") {
+      const { data, error } = await db.from("nexus_social_links").select("rubika_url,myket_url").eq("server_id", SERVER_ID).maybeSingle();
+      if (error) return fail(503, "social_links_unavailable");
+      return json({ ok: true, links: { rubika: data?.rubika_url ?? "", myket: data?.myket_url ?? "" } });
+    }
+
     if (req.method === "GET" && action === "status") {
       const { data, error } = await db.from("nexus_server_status")
         .select("server_id,server_name,is_online,online_players,max_players,minecraft_version,motd,player_names,updated_at")
@@ -358,6 +364,19 @@ Deno.serve(async (req: Request) => {
         const answer = result?.choices?.[0]?.message?.content;
         if (typeof answer !== "string" || !answer.trim()) return fail(502, "empty_ai_response");
         return json({ ok: true, answer: answer.trim(), model: result.model ?? settings.model });
+      }
+
+      if (action === "social-links") {
+        const auth = await ownerUser(req);
+        if (auth.error) return auth.error;
+        const rubika = cleanText(value.rubika, 500), myket = cleanText(value.myket, 500);
+        for (const url of [rubika, myket]) if (url && (!/^https:\/\//i.test(url) || url.length > 500)) return fail(400, "invalid_social_url");
+        const { error } = await db.from("nexus_social_links").upsert({
+          server_id: SERVER_ID, rubika_url: rubika || null, myket_url: myket || null,
+          updated_by: auth.user!.id, updated_at: new Date().toISOString(),
+        }, { onConflict: "server_id" });
+        if (error) return fail(503, "social_links_save_failed");
+        return json({ ok: true });
       }
 
       if (action === "advertiser-save") {
