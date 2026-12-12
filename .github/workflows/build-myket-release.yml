@@ -1,4 +1,5 @@
 name: Build Myket Release APK
+# Build trigger: signed release validation
 on:
   workflow_dispatch:
   push:
