@@ -46,6 +46,7 @@ jobs:
                   getByName("release") {
                       signingConfig = signingConfigs.getByName("myketRelease")
                       isMinifyEnabled = false
+                      isShrinkResources = false
                   }
               }
           }
