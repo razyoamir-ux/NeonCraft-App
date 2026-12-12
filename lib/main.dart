@@ -732,11 +732,13 @@ class _ManagementPageState extends State<ManagementPage> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(20),
     children: [
+      if (widget.role == 'owner') ...[
+        const Text('لینک‌های فضای مجازی', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const SocialLinksEditor(),
+        const SizedBox(height: 16),
+      ],
       const Row(children: [
-        if (widget.role == 'owner') ...[
-          const Text('لینک‌های فضای مجازی',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-          const SizedBox(height:8),const SocialLinksEditor(),const SizedBox(height:16),
-        ],
         Icon(Icons.admin_panel_settings_outlined, color: electricBlue, size: 30),
         SizedBox(width: 12),
         Text('پنل مدیریت', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
