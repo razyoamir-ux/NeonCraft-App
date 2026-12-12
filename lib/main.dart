@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -544,7 +545,7 @@ class _SocialLinksPageState extends State<SocialLinksPage>{
   leading:Icon(icon,color:electricBlue,size:30),title:Text(title,style:const TextStyle(fontWeight:FontWeight.bold)),
   subtitle:Text(url.isEmpty?'لینک هنوز توسط مالک تنظیم نشده است.':url,textDirection:TextDirection.ltr,maxLines:2,overflow:TextOverflow.ellipsis),
   trailing:const Icon(Icons.copy,color:electricBlue),
-  onTap:url.isEmpty?null:(){Clipboard.setData(ClipboardData(text:url));ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('لینک کپی شد.')));}
+  onTap:url.isEmpty?null:() async {final uri=Uri.tryParse(url);if(uri!=null && await canLaunchUrl(uri)){await launchUrl(uri,mode:LaunchMode.externalApplication);}else if(mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('باز کردن لینک ممکن نشد.')));}}
  )));
  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(20),children:[
   const Text('ما در فضای مجازی',style:TextStyle(fontSize:24,fontWeight:FontWeight.bold)),
