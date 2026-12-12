@@ -24,3 +24,4 @@ Live server status and player counts are read from the Nexus Control Edge Functi
 
 ## Android release identity
 The Myket workflow generates the Android project with `--org ir.tgmc --project-name nexuscraft`, so the launcher class package, Gradle namespace, and application ID all resolve to `ir.tgmc.nexuscraft`. The release workflow checks these values before building the APK.
+Both Android build workflows run a pre-build check that the Kotlin `MainActivity` package, Gradle namespace, and application ID all match.
