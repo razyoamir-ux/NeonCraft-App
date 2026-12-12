@@ -17,32 +17,83 @@ const panelBlue = Color(0xFFFFFFFF);
 
 String? startupError;
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    try {
-      await Supabase.initialize(
-        url: supabaseUrl,
-        // ignore: deprecated_member_use
-        anonKey: supabaseAnonKey,
-        authOptions: const FlutterAuthClientOptions(
-          authFlowType: AuthFlowType.pkce,
-          detectSessionInUri: true,
-        ),
-      );
-    } catch (error, stackTrace) {
-      // Keep the app alive so the startup failure can be diagnosed on-device.
-      startupError = 'راه‌اندازی سرویس ورود ناموفق بود. اتصال اینترنت و تنظیمات سرویس را بررسی کن.';
-      debugPrint('Nexus Craft Supabase initialization failed: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
-  }
-
-  runApp(const NexusCraftApp());
+  // Render the first Flutter frame before initializing Supabase. Waiting for
+  // plugin/storage initialization inside main() can leave Android showing a
+  // blank launch window and makes startup failures much harder to diagnose.
+  runApp(const NexusCraftBootstrap());
 }
 
 bool get hasSupabase => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+
+class NexusCraftBootstrap extends StatefulWidget {
+  const NexusCraftBootstrap({super.key});
+
+  @override
+  State<NexusCraftBootstrap> createState() => _NexusCraftBootstrapState();
+}
+
+class _NexusCraftBootstrapState extends State<NexusCraftBootstrap> {
+  bool initialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeServices();
+  }
+
+  Future<void> _initializeServices() async {
+    if (hasSupabase) {
+      try {
+        await Supabase.initialize(
+          url: supabaseUrl,
+          // ignore: deprecated_member_use
+          anonKey: supabaseAnonKey,
+          authOptions: const FlutterAuthClientOptions(
+            authFlowType: AuthFlowType.pkce,
+            detectSessionInUri: true,
+          ),
+        ).timeout(const Duration(seconds: 20));
+      } catch (error, stackTrace) {
+        startupError = 'راه‌اندازی سرویس ورود ناموفق بود. اتصال اینترنت و تنظیمات سرویس را بررسی کن.';
+        debugPrint('Nexus Craft Supabase initialization failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
+
+    if (mounted) setState(() => initialized = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!initialized) {
+      return const MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          backgroundColor: Color(0xFFF3F7FF),
+          body: SafeArea(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.hub_rounded, size: 58, color: Color(0xFF1769D2)),
+                  SizedBox(height: 18),
+                  Text('NEXUS CRAFT', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                  SizedBox(height: 18),
+                  SizedBox(width: 150, child: LinearProgressIndicator()),
+                  SizedBox(height: 12),
+                  Text('در حال آماده‌سازی برنامه...', style: TextStyle(color: Color(0xFF536782))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return const NexusCraftApp();
+  }
+}
 
 // All app API calls share one refresh operation. This prevents several pages
 // from racing the same single-use Supabase refresh token during app startup.
