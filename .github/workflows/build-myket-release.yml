@@ -115,12 +115,7 @@ jobs:
             adb shell am force-stop ir.tgmc.nexuscraft
             adb shell am start -W -n ir.tgmc.nexuscraft/ir.tgmc.nexuscraft.MainActivity
             sleep 25
-            if ! adb shell pidof ir.tgmc.nexuscraft >/dev/null 2>&1; then
-              echo "NexusCraft process exited after launch. Recent Android logs:"
-              adb logcat -d -t 500 || true
-              exit 1
-            fi
-            echo "NexusCraft process remained alive after 25 seconds on Android 11."
+            app_pid="$(adb shell pidof ir.tgmc.nexuscraft 2>/dev/null | tr -d '\r' || true)"; test -n "$app_pid" || { echo "NexusCraft process exited after launch. Recent Android logs:"; adb logcat -d -t 500 || true; exit 1; }; echo "NexusCraft process remained alive after 25 seconds on Android 11 (PID: $app_pid)."
       - uses: actions/upload-artifact@v4
         with:
           name: nexus-craft-controller-myket-release
