@@ -79,7 +79,10 @@ public final class NexusBridgePlugin extends JavaPlugin implements Listener, Com
         }
         allowedActions = new HashSet<>(getConfig().getStringList("allowed-actions"));
         allowedActions.add("broadcast");
-        allowedActions.add("console");
+        // Console execution is high impact and must be explicitly opted into by the server owner.
+        if (getConfig().getBoolean("allow-console-commands", false)) {
+            allowedActions.add("console");
+        }
         maxMuteSeconds = Math.max(60, getConfig().getLong("max-mute-seconds", 604800));
 
         if (endpoint.isBlank() || serverId.isBlank() || secret.length() < 32
