@@ -26,16 +26,9 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(25)
 }
 
-// The bridge secret is injected only by CI at build time; it is never committed.
-val bridgeBuildSecret = providers.environmentVariable("NEXUS_BUILD_SECRET").orNull
-    ?.takeIf { it.length >= 32 }
-    ?: error("NEXUS_BUILD_SECRET must be configured as a GitHub Actions secret (at least 32 characters).")
-
-tasks.processResources {
-    filesMatching("bridge-secret.txt") {
-        filter { line -> line.replace("@NEXUS_BUILD_SECRET@", bridgeBuildSecret) }
-    }
-}
+// The shared secret is supplied locally in the server's config.yml.
+// Never embed it in a downloadable plugin JAR or commit it to source control.
+// The placeholder in bridge-secret.txt intentionally triggers config fallback.
 
 tasks.jar { enabled = false }
 
